@@ -1,6 +1,5 @@
 # Blanket Run — Backend Architecture & API Documentation
 
-> **Owner:** RUDRA (Backend Foundation & Resource Management)
 > **Version:** 1.0
 > **Date:** December 2026
 
@@ -148,7 +147,7 @@ blanket-run/
 │   ├── integration/             # Integration tests
 │   └── security/                # Security tests
 └── docs/
-    └── rudra-backend.md         # This file
+    └── backend.md               # This file
 ```
 
 ---
@@ -605,9 +604,9 @@ aws ecs update-service --cluster prod --service api --task-definition previous-t
 
 ## License & Ownership
 
-This backend module is owned by **RUDRA** for the Blanket Run hackathon project.
+This backend module is part of the **Blanket Run** hackathon project.
 
-**Modules Owned:**
+**Modules Implemented:**
 - ✅ Backend Foundation (FastAPI, Config, DB, Logging, Responses, Exceptions)
 - ✅ Authentication & Organizations (Cognito, Local Dev, RBAC, Org Isolation)
 - ✅ Donation Management (Full lifecycle, partial verification, audit)
