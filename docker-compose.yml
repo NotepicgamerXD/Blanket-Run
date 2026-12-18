@@ -1,0 +1,54 @@
+# Blanket Run - Local Development Stack
+# Run with: docker compose up --build
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: blanket-run-db
+    environment:
+      POSTGRES_DB: blanket_run
+      POSTGRES_USER: blanket
+      POSTGRES_PASSWORD: blanket
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blanket -d blanket_run"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    container_name: blanket-run-api
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://blanket:blanket@db:5432/blanket_run
+      FRONTEND_ORIGIN: http://localhost:5173
+      LOG_LEVEL: INFO
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app:ro  # Hot reload for development
+
+  web:
+    image: node:20-alpine
+    container_name: blanket-run-web
+    working_dir: /workspace
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    volumes:
+      - ./frontend:/workspace
+      - /workspace/node_modules
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api/v1
+
+volumes:
+  postgres_data:
