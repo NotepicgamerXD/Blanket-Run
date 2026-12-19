@@ -1,7 +1,7 @@
 """Add optimization run persistence models
 
 Revision ID: 95dc4c50b245
-Revises: 
+Revises:
 Create Date: 2024-12-18 15:52:00.000000
 
 """
@@ -14,7 +14,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '95dc4c50b245'
-down_revision: str | None = None
+down_revision: str = '000_base_rudra_tables'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

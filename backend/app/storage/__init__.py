@@ -1,5 +1,23 @@
-"""Storage adapters - S3 and local storage abstractions.
+"""Storage module - File upload and management."""
 
-Production uses private Amazon S3.
-Local development uses filesystem or MinIO.
-"""
+from __future__ import annotations
+
+from app.storage.models import (
+    StoredFile,
+    StorageStatus,
+    FileType,
+)
+from app.storage.service import (
+    StorageService,
+    StorageError,
+    FileNotFoundError,
+)
+
+__all__ = [
+    "StoredFile",
+    "StorageStatus",
+    "FileType",
+    "StorageService",
+    "StorageError",
+    "FileNotFoundError",
+]

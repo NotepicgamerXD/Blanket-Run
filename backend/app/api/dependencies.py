@@ -2,9 +2,14 @@
 
 from typing import Annotated
 
-from fastapi import Depends, Header, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.service import (
+    get_current_user_dependency,
+    get_current_organization_dependency,
+    require_permission,
+)
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.logging import get_logger
@@ -91,6 +96,7 @@ async def api_error_handler(request: Request, exc: APIError) -> None:
 
 
 # Database session dependency
+from sqlalchemy.ext.asyncio import AsyncSession
 DatabaseSession = Annotated[AsyncSession, Depends(get_db)]
 
 
@@ -105,42 +111,35 @@ async def get_idempotency_key(
 IdempotencyKey = Annotated[str | None, Depends(get_idempotency_key)]
 
 
-# Organization context dependency (development placeholder, production uses Rudra's auth)
-async def get_current_organization_id(
-    request: Request,
-    x_organization_id: Annotated[str | None, Header(alias="X-Organization-ID")] = None,
-) -> str:
-    """Extract organization ID from header (placeholder for auth integration).
+# Production authentication dependencies (Cognito JWT)
+from app.auth.service import (
+    get_current_user_dependency,
+    get_current_organization_dependency,
+    require_permission,
+)
 
-    DEVELOPMENT ONLY: This is a placeholder implementation that reads
-    the X-Organization-ID header directly. In production, this MUST be
-    replaced with Rudra's actual authentication integration that:
-    - Validates JWT tokens from Cognito
-    - Verifies user membership in the organization
-    - Returns the organization ID from the authenticated user's context
-
-    PRODUCTION REQUIREMENTS:
-    - NEVER accept organization ID from request headers/body as proof of identity
-    - MUST validate JWT token via Cognito
-    - MUST verify user membership in the organization
-    - MUST fail closed if authentication is missing/invalid
-    - NEVER fall back to "dev-org" in production
-    """
-    if settings.is_production:
-        # PRODUCTION: Fail closed - require actual authentication integration
-        raise NotImplementedError(
-            "Production authentication not implemented. "
-            "Rudra's Cognito/JWT integration must be integrated here. "
-            "This endpoint must validate JWT and extract org_id from token claims."
-        )
-
-    # DEVELOPMENT ONLY: Allow header-based org ID for local testing
-    if not x_organization_id:
-        raise UnauthorizedError("X-Organization-ID header required for development")
-    return x_organization_id
+CurrentUser = Annotated[object, Depends(get_current_user_dependency)]
+CurrentOrganization = Annotated[object, Depends(get_current_organization_dependency)]
 
 
-OrganizationID = Annotated[str, Depends(get_current_organization_id)]
+# Organization ID for backward compatibility (extracts from CurrentOrganization)
+async def get_organization_id(org=CurrentOrganization) -> str:
+    """Extract organization ID from authenticated organization context."""
+    return str(org.id)
+
+
+OrganizationID = Annotated[str, Depends(get_organization_id)]
+
+
+# Idempotency key dependency
+async def get_idempotency_key(
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> str | None:
+    """Extract idempotency key from header."""
+    return idempotency_key
+
+
+IdempotencyKey = Annotated[str | None, Depends(get_idempotency_key)]
 
 
 # Pagination dependencies
@@ -162,9 +161,15 @@ class PaginationParams:
 async def get_pagination(
     page: int = 1,
     page_size: int = 20,
-) -> PaginationParams:
+) -> "PaginationParams":
     """Get pagination parameters from query."""
     return PaginationParams(page=page, page_size=page_size)
 
 
-Pagination = Annotated[PaginationParams, Depends(get_pagination)]
+Pagination = Annotated[object, Depends(get_pagination)]
+
+
+# Permission dependency factory
+def require_perm(permission: str):
+    """Dependency factory for permission checks."""
+    return require_permission(permission)

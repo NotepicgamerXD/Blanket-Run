@@ -7,15 +7,41 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import settings
 
-# Import optimization models for migration
-from app.optimization.persistence.models import Base
+# Import all model bases for migration
+from app.auth.models import Base as AuthBase
+from app.common.models import Base as CommonBase
+from app.inventory.models import Base as InventoryBase
+from app.requests.models import Base as RequestsBase
+from app.donations.models import Base as DonationsBase
+from app.storage.models import Base as StorageBase
+from app.optimization.persistence.models import Base as OptimizationBase
+from app.allocations.models import Base as AllocationsBase
+from app.volunteers.models import Base as VolunteersBase
+from app.deliveries.models import Base as DeliveriesBase
+
+# Combine all metadata
+from sqlalchemy import MetaData
+target_metadata = MetaData()
+
+for base in [
+    AuthBase,
+    CommonBase,
+    InventoryBase,
+    RequestsBase,
+    DonationsBase,
+    StorageBase,
+    OptimizationBase,
+    AllocationsBase,
+    VolunteersBase,
+    DeliveriesBase,
+]:
+    for table in base.metadata.tables.values():
+        table.to_metadata(target_metadata)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-
-target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

@@ -6,11 +6,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.exceptions import register_exception_handlers
+from app.api.v1.auth import router as auth_router
 from app.api.v1.health import router as health_router
+from app.allocations.api import router as allocations_router
 from app.core.config import settings
 from app.core.database import close_db, init_db
 from app.core.logging import configure_logging, get_logger
+from app.deliveries.api import router as deliveries_router
+from app.donations.api import router as donations_router
+from app.inventory.api import router as inventory_router
 from app.optimization.api.runs import router as optimization_router
+from app.requests.api import router as requests_router
+from app.storage.api import router as storage_router
+from app.volunteers.api import router as volunteers_router
 
 logger = get_logger(__name__)
 
@@ -39,10 +47,18 @@ async def lifespan(app: FastAPI):
         if settings.is_production:
             raise
 
+    # Start allocation scheduler
+    from app.allocations.scheduler import start_scheduler
+    from app.core.database import SessionFactory
+    scheduler = await start_scheduler(SessionFactory)
+    logger.info("allocation_scheduler_started")
+
     yield
 
     # Shutdown
     logger.info("application_shutting_down")
+    from app.allocations.scheduler import stop_scheduler
+    await stop_scheduler()
     await close_db()
     logger.info("database_disconnected")
 
@@ -80,7 +96,15 @@ def create_app() -> FastAPI:
 
     # Include routers
     app.include_router(health_router, prefix=settings.api_v1_prefix)
+    app.include_router(auth_router, prefix=settings.api_v1_prefix)
     app.include_router(optimization_router, prefix=settings.api_v1_prefix)
+    app.include_router(allocations_router, prefix=settings.api_v1_prefix)
+    app.include_router(volunteers_router, prefix=settings.api_v1_prefix)
+    app.include_router(deliveries_router, prefix=settings.api_v1_prefix)
+    app.include_router(inventory_router, prefix=settings.api_v1_prefix)
+    app.include_router(requests_router, prefix=settings.api_v1_prefix)
+    app.include_router(donations_router, prefix=settings.api_v1_prefix)
+    app.include_router(storage_router, prefix=settings.api_v1_prefix)
 
     @app.get("/")
     async def root() -> dict[str, str]:

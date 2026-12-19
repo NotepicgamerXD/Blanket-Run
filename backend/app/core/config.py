@@ -29,7 +29,7 @@ class Settings(BaseSettings):
 
     # Database (required in production)
     database_url: Annotated[str, Field(description="PostgreSQL async connection URL")] = (
-        "postgresql+asyncpg://blanket:blanket@localhost:5432/blanket_run"
+        "postgresql+asyncpg://blanket:Abhinav%401210@localhost:5432/blanket_run"
     )
 
     # Frontend

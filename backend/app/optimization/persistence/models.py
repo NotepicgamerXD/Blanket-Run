@@ -7,7 +7,7 @@ but do not declare ORM relationships to avoid coupling.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum as PyEnum
 from typing import Any
 from uuid import UUID
@@ -24,13 +24,9 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-
-class Base(DeclarativeBase):
-    """Base class for optimization persistence models."""
-
-    pass
+from app.common.base import Base
 
 
 class OptimizationRunStatus(PyEnum):
@@ -114,6 +110,11 @@ class OptimizationRun(Base):
 
     # Total execution duration (wall clock, seconds)
     total_time_seconds: Mapped[float | None] = mapped_column(nullable=True)
+
+    # Proposal expiry (for allocation TTL)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Input summary (counts, filters)
     input_summary: Mapped[dict[str, Any]] = mapped_column(
