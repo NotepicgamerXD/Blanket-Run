@@ -1,13 +1,55 @@
-.env
-.venv/
+# Python
 __pycache__/
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
 *.py[cod]
-node_modules/
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.venv/
+venv/
+env/
+.env
+*.egg-info/
 dist/
-.vite/
-.idea/
+build/
+
+# IDE
 .vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Local storage
+storage/
+test_storage/
+
+# Logs
+*.log
+
+# Database
+*.db
+*.sqlite
+
+# Alembic
+alembic/versions/*.pyc
+
+# Docker
+docker-compose.override.yml
+
+# Type checking
+.mypy_cache/
+.ruff_cache/
+
+# Environment files (keep .env.example)
+.env.local
+.env.production
+
+# Additional from local
+.vite/
+node_modules/

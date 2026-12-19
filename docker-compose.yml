@@ -1,3 +1,5 @@
+version: '3.8'
+
 # Blanket Run - Local Development Stack
 # Run with: docker compose up --build
 
@@ -8,7 +10,7 @@ services:
     environment:
       POSTGRES_DB: blanket_run
       POSTGRES_USER: blanket
-      POSTGRES_PASSWORD: blanket
+      POSTGRES_PASSWORD: Abhinav@1210
     ports:
       - "5432:5432"
     volumes:
@@ -19,18 +21,43 @@ services:
       timeout: 5s
       retries: 10
 
+  # Optional: MinIO for local S3-compatible storage
+  minio:
+    image: minio/minio:latest
+    container_name: blanket-run-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
   api:
     build: ./backend
     container_name: blanket-run-api
     environment:
       APP_ENV: development
-      DATABASE_URL: postgresql+asyncpg://blanket:blanket@db:5432/blanket_run
+      DATABASE_URL: postgresql+asyncpg://blanket:Abhinav@1210@db:5432/blanket_run
       FRONTEND_ORIGIN: http://localhost:5173
       LOG_LEVEL: INFO
+      STORAGE_PROVIDER: s3
+      AWS_REGION: us-east-1
+      S3_BUCKET_NAME: blanket-run
+      S3_ENDPOINT_URL: http://minio:9000
     ports:
       - "8000:8000"
     depends_on:
       db:
+        condition: service_healthy
+      minio:
         condition: service_healthy
     volumes:
       - ./backend/app:/app/app:ro  # Hot reload for development
@@ -52,3 +79,4 @@ services:
 
 volumes:
   postgres_data:
+  minio_data:
