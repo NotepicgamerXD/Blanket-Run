@@ -1,5 +1,5 @@
 {
-  "name": "blanket-run",
+  "name": "blanket-runs",
   "deploy": {
     "install": "npm ci --legacy-peer-deps",
     "build": "npm run build",
