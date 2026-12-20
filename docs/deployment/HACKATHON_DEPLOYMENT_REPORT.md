@@ -20,8 +20,9 @@
 
 All deployment steps reused the existing staging infrastructure without creating duplicate databases, load balancers, clusters, NAT gateways, or a separate production environment:
 
-- **Frontend (AWS Amplify Gen 3):** App `blanket-run` (`arn:aws:amplifygen3:ap-southeast-2:470839405355:app/blanket-run`), environment `preview`
-  - URL: `https://preview-xbio--blanket-run-tdt0nq.amplify.app`
+- **Frontend (AWS Amplify Gen 3):**
+  - Existing CLI preview app `blanket-run` (`arn:aws:amplifygen3:ap-southeast-2:470839405355:app/blanket-run`, `preview`): `https://preview-xbio--blanket-run-tdt0nq.amplify.app`
+  - Git-connected app `blanket-runs` (`arn:aws:amplifygen3:ap-southeast-2:470839405355:app/blanket-runs`, `production`, GitHub `NotepicgamerXD/Blanket-Run` `master` → `frontend/`): `https://blanket-runs.amplify.app` (branch alias `https://master-ldop--blanket-runs.amplify.app`)
 - **API Edge (Amazon API Gateway HTTP API):** API ID `5rajqyidnl` forwarding to ALB `blanket-run-alb-2084811473.ap-southeast-2.elb.amazonaws.com`
   - URL: `https://5rajqyidnl.execute-api.ap-southeast-2.amazonaws.com`
 - **Compute (Amazon ECS Fargate):** Cluster `blanket-run-cluster`, Service `blanket-run-api-svc` (`512` CPU / `1024` MiB, VPC `vpc-00517588ec16c353b`)
@@ -40,7 +41,7 @@ All deployment steps reused the existing staging infrastructure without creating
 | Amplify Frontend | Environment `preview`, Deployment `v4vrn7t5lk` | Status: `SUCCEEDED`, SPA fallback `/index.html`, JS bundle `index-DGBGZ-iL.js` (`540,156` B), CSS `index-wyJ_zY56.css` (`38,005` B) |
 | ECR Backend Image (Active) | `blanket-run-api:v4` | `sha256:df9c8e0755f208716e031e02d951554b76f8bd0ffacc665f8199d39ecfb3f676` (`250,231,908` bytes, pushed `2026-12-20T19:03:47+05:30`) |
 | Prior Preserved ECR Tags | `:v1`, `:v2`, `:v3` | Preserved immutably for rollback |
-| ECS Task Definition | `arn:aws:ecs:ap-southeast-2:470839405355:task-definition/blanket-run-api:4` | Cloned `:2` roles/env/secrets (`AWS_REGION`, `APP_ENV=staging`, `AUTH_PROVIDER=local`, Cognito & S3 env vars, Secrets Manager `DATABASE_URL` & `SECRET_KEY`) |
+| ECS Task Definition | `arn:aws:ecs:ap-southeast-2:470839405355:task-definition/blanket-run-api:5` | Cloned `:4` (`blanket-run-api:v4`) with `FRONTEND_ORIGIN` covering `blanket-runs.amplify.app`, `master-ldop--blanket-runs.amplify.app`, `preview-xbio--blanket-run-tdt0nq.amplify.app`, and `http://localhost:5173` |
 | Alembic Migration Task | `arn:aws:ecs:ap-southeast-2:470839405355:task/blanket-run-cluster/681bcc6a75e24a05ae8d72da5006c2b9` | Ran `alembic upgrade head` against `:3`, `exitCode: 0` |
 | Active CloudWatch Log Stream | `/ecs/blanket-run-api` → `ecs/api/0931a61040864325ada923f1173717b1` | `application_starting`, `database_connected`, `production_config_validated`, `allocation_scheduler_started`, `Uvicorn running on http://0.0.0.0:8000`, `0` `ERROR` events |
 
@@ -52,7 +53,7 @@ All deployment steps reused the existing staging infrastructure without creating
 4. **OR-Tools Optimization Pipeline (`app/optimization/repositories/snapshot_builder.py`, `app/optimization/schemas.py`, `app/optimization/orchestration.py`, `app/optimization/solver/input_validator.py`, `app/optimization/repositories/optimization_run_repo.py`):** Fixed `PyEnum` to `StrEnum` `.value` conversion, prevented `.metadata` fallback from hitting SQLAlchemy `DeclarativeBase.metadata`, replaced undefined `start_time` with `orchestration_start`, enabled `APPROVED`/`PARTIALLY_FULFILLED` requests in solver input validation, and persisted `ProposedAllocationStatus.PROPOSED` rather than raw `"proposed"`.
 5. **Allocation, Delivery & Inventory Invariant (`app/allocations/service.py`, `app/deliveries/service.py`, `app/inventory/service.py`):** Allowed `approve_proposal` to transition `PROPOSED` → `APPROVED`, fixed stale imports in `DeliveryService`, resolved `Volunteer` by `user_id` or `volunteer.id` while storing `volunteer.user_id` for `delivery_tasks.assigned_volunteer_id`, checked `min(batch.quantity_in_transit, allocation.quantity - allocation.quantity_fulfilled)` on delivery, updated `batch.quantity_total` on delivery/good return to preserve `ck_inventory_batches_invariant`, and propagated `RequestItem.is_fulfilled` and `Request.status`.
 6. **S3 Storage Service (`app/storage/service.py`):** Configured regional SigV4 client using ECS Task Role credentials, fixed `create_upload_url` persistence, returned `FileType` enum members in `_guess_file_type`, coerced enum filters in `list_files`, and kept SHA-256 checksums distinct from MD5 `ETag` checks.
-7. **Amplify Hosting Config (`frontend/amplify.jsonc`):** Added install/build settings (`npm ci --legacy-peer-deps`, `npm run build`, `dist`) and SPA fallback (`/index.html`).
+7. **Amplify Hosting & Git Build Config (`frontend/amplify.jsonc`, `frontend/package.json`):** Added build/SPA config (`npm ci`, `npm run build`, `dist`, `/index.html`), aligned `typescript` (`~6.0.3`) with `typescript-eslint@8.76.0` (`>=4.8.4 <6.1.0`) so Amplify Git `npm install` resolves cleanly without `--legacy-peer-deps`, configured `VITE_*` vars on `blanket-runs`, and added `https://blanket-runs.amplify.app` to Cognito callbacks/sign-outs and ECS `FRONTEND_ORIGIN`.
 
 ---
 
