@@ -1,71 +1,49 @@
-// Formatting utilities
+import { format, formatDistanceToNow, isValid, parseISO } from 'date-fns';
 
-import { format, formatDistanceToNow, parseISO, isValid } from 'date-fns';
-
-export function formatDate(date: string | Date, pattern: string = 'PPP'): string {
-  const d = typeof date === 'string' ? parseISO(date) : date;
-  if (!isValid(d)) return 'Invalid date';
-  return format(d, pattern);
+export function formatDate(value?: string | null): string {
+  if (!value) return '—';
+  const date = parseISO(value);
+  return isValid(date) ? format(date, 'MMM d, yyyy') : value;
 }
 
-export function formatDateTime(date: string | Date): string {
-  return formatDate(date, 'PPP p');
+export function formatDateTime(value?: string | null): string {
+  if (!value) return '—';
+  const date = parseISO(value);
+  return isValid(date) ? format(date, 'MMM d, yyyy HH:mm') : value;
 }
 
-export function formatRelativeTime(date: string | Date): string {
-  const d = typeof date === 'string' ? parseISO(date) : date;
-  if (!isValid(d)) return 'Invalid date';
-  return formatDistanceToNow(d, { addSuffix: true });
+export function formatRelativeTime(value?: string | null): string {
+  if (!value) return '—';
+  const date = parseISO(value);
+  return isValid(date) ? formatDistanceToNow(date, { addSuffix: true }) : value;
 }
 
-export function formatNumber(num: number, options?: Intl.NumberFormatOptions): string {
-  return new Intl.NumberFormat('en-US', options).format(num);
+export function formatNumber(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return '0';
+  return new Intl.NumberFormat('en-US').format(value);
 }
 
-export function formatQuantity(quantity: number, unit: string): string {
-  return `${formatNumber(quantity)} ${unit}`;
+export function formatPercent(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return '0%';
+  return `${Math.round(value * 100)}%`;
 }
 
-export function formatCurrency(amount: number, currency: string = 'USD'): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount);
+export function formatBytes(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const idx = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const scaled = bytes / 1024 ** idx;
+  return `${scaled.toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
 
-export function truncate(str: string, length: number): string {
-  if (str.length <= length) return str;
-  return `${str.slice(0, length)}...`;
+export function shortUuid(id?: string | null): string {
+  if (!id) return '—';
+  return id.length > 8 ? `${id.slice(0, 8)}…` : id;
 }
 
-export function capitalize(str: string): string {
-  return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
-}
-
-export function slugify(str: string): string {
-  return str
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-export function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
-}
-
-export function formatFileSize(bytes: number): string {
-  if (bytes === 0) return '0 Bytes';
-  const k = 1024;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-}
-
-export function formatPercentage(numerator: number, denominator: number): string {
-  if (denominator === 0) return '0%';
-  return `${Math.round((numerator / denominator) * 100)}%`;
+export function humanizeEnum(value?: string | null): string {
+  if (!value) return '—';
+  return value
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }

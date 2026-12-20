@@ -1,18 +1,56 @@
-// Centralized API client with authentication, error handling, and token management
-
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios';
-import { ApiError, PaginatedResponse } from '@/shared/types/api';
 import { useAuthStore } from '@/features/auth/store/authStore';
+import type { ApiErrorBody } from '@/shared/types/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1';
 
+export class ApiRequestError extends Error {
+  status: number;
+  code: string;
+  details?: Record<string, unknown>;
+
+  constructor(status: number, message: string, code = 'API_ERROR', details?: Record<string, unknown>) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
+function cleanParams(params?: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (!params) return undefined;
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
+function extractErrorMessage(error: AxiosError<ApiErrorBody>): ApiRequestError {
+  const status = error.response?.status ?? 0;
+  const data = error.response?.data;
+
+  if (data) {
+    const message = data.message || data.detail || error.message || 'Request failed';
+    const code = data.code || `HTTP_${status || 'NETWORK'}`;
+    return new ApiRequestError(status, message, code, data.details);
+  }
+
+  return new ApiRequestError(status, error.message || 'Network error', 'NETWORK_ERROR');
+}
+
 class ApiClient {
-  private client: AxiosInstance;
-  private isRefreshing = false;
-  private failedQueue: Array<{
-    resolve: (value: unknown) => void;
-    reject: (reason: unknown) => void;
-  }> = [];
+  private readonly client: AxiosInstance;
 
   constructor() {
     this.client = axios.create({
@@ -21,180 +59,89 @@ class ApiClient {
       headers: {
         'Content-Type': 'application/json',
       },
-      withCredentials: false, // We use Bearer tokens, not cookies
     });
 
-    this.setupInterceptors();
-  }
+    this.client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+      const state = useAuthStore.getState();
 
-  private setupInterceptors() {
-    // Request interceptor - add auth token
-    this.client.interceptors.request.use(
-      (config: InternalAxiosRequestConfig) => {
-        const accessToken = useAuthStore.getState().accessToken;
-        if (accessToken && config.headers) {
-          config.headers.Authorization = `Bearer ${accessToken}`;
+      if (state.accessToken) {
+        config.headers.Authorization = `Bearer ${state.accessToken}`;
+      }
+
+      const orgId = state.activeOrganizationId || state.user?.organization_id;
+      if (orgId) {
+        config.headers['X-Organization-ID'] = orgId;
+      }
+
+      if (state.user?.user_id) {
+        config.headers['X-Actor-ID'] = state.user.user_id;
+      }
+
+      const method = config.method?.toUpperCase();
+      if (method && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+        if (!config.headers['Idempotency-Key']) {
+          config.headers['Idempotency-Key'] = generateIdempotencyKey();
         }
-        return config;
-      },
-      (error) => Promise.reject(error)
-    );
+      }
 
-    // Response interceptor - handle errors and token refresh
+      return config;
+    });
+
     this.client.interceptors.response.use(
       (response) => response,
-      async (error: AxiosError<ApiError>) => {
-        const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
-
-        // Handle 401 - token expired or invalid
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          if (this.isRefreshing) {
-            // Queue the request until token refresh completes
-            return new Promise((resolve, reject) => {
-              this.failedQueue.push({ resolve, reject });
-            }).then(() => {
-              originalRequest._retry = true;
-              return this.client(originalRequest);
-            });
-          }
-
-          originalRequest._retry = true;
-          this.isRefreshing = true;
-
-          try {
-            await this.refreshAccessToken();
-            this.processQueue(null);
-            return this.client(originalRequest);
-          } catch (refreshError) {
-            this.processQueue(refreshError);
-            this.handleAuthFailure();
-            return Promise.reject(refreshError);
-          } finally {
-            this.isRefreshing = false;
+      (error: AxiosError<ApiErrorBody>) => {
+        if (error.response?.status === 401) {
+          const state = useAuthStore.getState();
+          if (state.accessToken) {
+            state.logout();
           }
         }
-
-        // Handle other errors
-        const apiError = this.normalizeError(error);
-        return Promise.reject(apiError);
-      }
+        return Promise.reject(extractErrorMessage(error));
+      },
     );
   }
 
-  private async refreshAccessToken(): Promise<void> {
-    const refreshToken = useAuthStore.getState().refreshToken;
-    if (!refreshToken) {
-      throw new Error('No refresh token available');
-    }
-
-    // Call backend refresh endpoint
-    const response = await axios.post<{ access_token: string; refresh_token: string }>(
-      `${API_BASE_URL}/auth/refresh`,
-      { refresh_token: refreshToken },
-      { headers: { 'Content-Type': 'application/json' } }
-    );
-
-    const { access_token, refresh_token } = response.data;
-    useAuthStore.getState().setTokens(access_token, refresh_token);
-  }
-
-  private processQueue(error: unknown): void {
-    this.failedQueue.forEach(({ resolve, reject }) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve(null);
-      }
+  async get<T>(url: string, params?: Record<string, unknown>, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.client.get<T>(url, {
+      ...config,
+      params: cleanParams(params),
     });
-    this.failedQueue = [];
-  }
-
-  private handleAuthFailure(): void {
-    useAuthStore.getState().logout();
-    // Redirect to login if not already there
-    if (window.location.pathname !== '/login') {
-      window.location.href = '/login';
-    }
-  }
-
-  private normalizeError(error: AxiosError<ApiError>): ApiError {
-    if (error.response?.data) {
-      return error.response.data;
-    }
-
-    if (error.code === 'ECONNABORTED') {
-      return { detail: 'Request timeout. Please try again.', code: 'TIMEOUT' };
-    }
-
-    if (!error.response) {
-      return { detail: 'Network error. Please check your connection.', code: 'NETWORK_ERROR' };
-    }
-
-    return {
-      detail: error.message || 'An unexpected error occurred',
-      code: 'UNKNOWN_ERROR',
-    };
-  }
-
-  // Generic request methods
-  async get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.get<T>(url, config);
     return response.data;
   }
 
-  async post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.post<T>(url, data, config);
-    return response.data;
-  }
-
-  async put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.put<T>(url, data, config);
-    return response.data;
-  }
-
-  async patch<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.patch<T>(url, data, config);
-    return response.data;
-  }
-
-  async delete<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-    const response = await this.client.delete<T>(url, config);
-    return response.data;
-  }
-
-  // Paginated GET helper
-  async getPaginated<T, TParams extends Record<string, unknown> = Record<string, unknown>>(url: string, params?: TParams): Promise<PaginatedResponse<T>> {
-    const response = await this.client.get<PaginatedResponse<T>>(url, { params });
-    return response.data;
-  }
-
-  // File upload with progress
-  async uploadFile(
-    presignedUrl: string,
-    file: File,
-    onProgress?: (progress: number) => void
-  ): Promise<void> {
-    await axios.put(presignedUrl, file, {
-      headers: {
-        'Content-Type': file.type,
-      },
-      onUploadProgress: (progressEvent) => {
-        if (onProgress && progressEvent.total) {
-          const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          onProgress(progress);
-        }
-      },
+  async post<T>(
+    url: string,
+    data?: unknown,
+    params?: Record<string, unknown>,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
+    const response = await this.client.post<T>(url, data ?? null, {
+      ...config,
+      params: cleanParams(params),
     });
+    return response.data;
   }
 
-  // Health check
-  async healthCheck(): Promise<{ status: string }> {
-    return this.get('/health');
+  async patch<T>(
+    url: string,
+    data?: unknown,
+    params?: Record<string, unknown>,
+    config?: AxiosRequestConfig,
+  ): Promise<T> {
+    const response = await this.client.patch<T>(url, data ?? null, {
+      ...config,
+      params: cleanParams(params),
+    });
+    return response.data;
+  }
+
+  async delete<T>(url: string, params?: Record<string, unknown>, config?: AxiosRequestConfig): Promise<T> {
+    const response = await this.client.delete<T>(url, {
+      ...config,
+      params: cleanParams(params),
+    });
+    return response.data;
   }
 }
 
-// Singleton instance
 export const apiClient = new ApiClient();
-
-// Export the class for testing
-export { ApiClient };

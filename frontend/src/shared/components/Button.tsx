@@ -1,69 +1,61 @@
-// Button component with variants
-
-import { forwardRef, ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
 
+type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
+type ButtonSize = 'sm' | 'md' | 'lg';
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
-  size?: 'sm' | 'md' | 'lg';
-  loading?: boolean;
-  icon?: React.ReactNode;
-  iconPosition?: 'left' | 'right';
-  fullWidth?: boolean;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  isLoading?: boolean;
+  icon?: ReactNode;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    {
-      children,
-      variant = 'primary',
-      size = 'md',
-      loading = false,
-      icon,
-      iconPosition = 'left',
-    fullWidth = false,
-      className,
-      disabled,
-      ...props
-    },
-    ref
-  ) => {
-    const baseClasses = 'btn';
-    const variantClasses = {
-      primary: 'btn-primary',
-      secondary: 'btn-secondary',
-      outline: 'btn-outline',
-      danger: 'btn-danger',
-      ghost: 'btn-ghost',
-    };
-    const sizeClasses = {
-      sm: 'btn-sm',
-      md: '',
-      lg: 'btn-lg',
-    };
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    'bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800 border border-transparent shadow-xs',
+  secondary:
+    'bg-surface-muted text-ink hover:bg-[#E4E8F1] active:bg-[#D7DDEA] border border-border',
+  outline:
+    'bg-surface text-ink hover:bg-surface-subtle active:bg-surface-muted border border-border-strong shadow-xs',
+  danger:
+    'bg-danger-600 text-white hover:bg-danger-700 active:bg-danger-800 border border-transparent shadow-xs',
+  ghost:
+    'bg-transparent text-ink-muted hover:bg-surface-muted hover:text-ink border border-transparent',
+};
 
-    return (
-      <button
-        ref={ref}
-        className={cn(baseClasses, variantClasses[variant], sizeClasses[size], fullWidth && 'w-full', className)}
-        disabled={disabled || loading}
-        {...props}
-      >
-        {loading ? (
-          <span className="flex items-center gap-2">
-            <span className="spinner-sm" aria-hidden="true" />
-            <span>Loading...</span>
-          </span>
-        ) : (
-          <>
-            {icon && iconPosition === 'left' && <span className="flex-shrink-0">{icon}</span>}
-            <span>{children}</span>
-            {icon && iconPosition === 'right' && <span className="flex-shrink-0">{icon}</span>}
-          </>
-        )}
-      </button>
-    );
-  }
-);
+const SIZE_CLASSES: Record<ButtonSize, string> = {
+  sm: 'h-8 px-2.5 text-xs gap-1.5',
+  md: 'h-9 px-3.5 text-sm gap-2',
+  lg: 'h-10 px-4 text-sm gap-2',
+};
 
-Button.displayName = 'Button';
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  isLoading = false,
+  disabled,
+  icon,
+  children,
+  className,
+  type = 'button',
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      type={type}
+      disabled={disabled || isLoading}
+      className={cn(
+        'inline-flex items-center justify-center rounded-lg font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer',
+        VARIANT_CLASSES[variant],
+        SIZE_CLASSES[size],
+        className,
+      )}
+      {...props}
+    >
+      {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : icon}
+      {children}
+    </button>
+  );
+}

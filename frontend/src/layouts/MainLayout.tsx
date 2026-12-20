@@ -1,249 +1,509 @@
-// Main application layout with sidebar navigation
-
-import { useState, useEffect } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { X, Menu, ChevronLeft, ChevronRight, LogOut, User, Settings, Bell } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  Building2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  Cpu,
+  FolderOpen,
+  GitPullRequest,
+  HeartHandshake,
+  LogOut,
+  Menu,
+  Search,
+  ShieldCheck,
+  Truck,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
-import { Button } from '@/shared/components';
-import { useAuth, useUser, useActiveMembership } from '@/features/auth';
-import { UserRole } from '@/shared/constants/enums';
-import { ROLE_LABELS } from '@/shared/constants/enums';
+import { PortalMode } from '@/shared/constants/enums';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { Button, Field, Input, Modal, Select, useToast } from '@/shared/components';
 
-const navigation = {
-  donor: [
-    { href: '/donor', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/donor/donations', label: 'My Donations', icon: 'package' },
-    { href: '/donor/create', label: 'New Donation', icon: 'plus-circle' },
-  ],
-  collection_centre_operator: [
-    { href: '/collection-centre', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/collection-centre/receipts', label: 'Donation Receipts', icon: 'truck' },
-    { href: '/collection-centre/verification', label: 'Verification', icon: 'check-circle' },
-    { href: '/collection-centre/inventory', label: 'Inventory', icon: 'boxes' },
-    { href: '/collection-centre/history', label: 'History', icon: 'clock' },
-  ],
-  shelter_coordinator: [
-    { href: '/shelter', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/shelter/requests', label: 'My Requests', icon: 'file-text' },
-    { href: '/shelter/create-request', label: 'New Request', icon: 'plus-circle' },
-    { href: '/shelter/allocations', label: 'Allocations', icon: 'shuffle' },
-  ],
-  volunteer: [
-    { href: '/volunteer', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/volunteer/tasks', label: 'Available Tasks', icon: 'clipboard-list' },
-    { href: '/volunteer/my-tasks', label: 'My Tasks', icon: 'user-check' },
-    { href: '/volunteer/history', label: 'History', icon: 'clock' },
-  ],
-  org_admin: [
-    { href: '/admin', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/admin/organization', label: 'Organization', icon: 'building' },
-    { href: '/admin/members', label: 'Members', icon: 'users' },
-    { href: '/admin/locations', label: 'Locations', icon: 'map-pin' },
-    { href: '/admin/analytics', label: 'Analytics', icon: 'bar-chart' },
-  ],
-  platform_admin: [
-    { href: '/admin', label: 'Dashboard', icon: 'layout-dashboard' },
-    { href: '/admin/organizations', label: 'Organizations', icon: 'building-2' },
-    { href: '/admin/users', label: 'Users', icon: 'users' },
-    { href: '/admin/analytics', label: 'Analytics', icon: 'bar-chart' },
-    { href: '/admin/audit', label: 'Audit Logs', icon: 'shield' },
-  ],
-} as const;
-
-function NavIcon({ name, className }: { name: string; className?: string }) {
-  // Simple icon mapping - in production, use lucide-react icons directly
-  const icons: Record<string, React.ReactNode> = {
-    'layout-dashboard': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>,
-    package: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>,
-    'plus-circle': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>,
-    truck: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 20V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v16" /></svg>,
-    'check-circle': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-    boxes: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>,
-    clock: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>,
-    'file-text': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>,
-    shuffle: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" /></svg>,
-    'clipboard-list': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>,
-    'user-check': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>,
-    building: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>,
-    users: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" /></svg>,
-    'map-pin': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /></svg>,
-    'bar-chart': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>,
-    'building-2': <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" /></svg>,
-    shield: <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>,
-  };
-  return React.cloneElement(icons[name] || icons['layout-dashboard'] as React.ReactElement, { className });
+interface NavGroup {
+  portal: PortalMode;
+  label: string;
+  items: Array<{
+    to: string;
+    label: string;
+    icon: typeof Activity;
+    end?: boolean;
+  }>;
 }
 
-export function MainLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const location = useLocation();
-  const { logout } = useAuth();
-  const user = useUser();
-  const activeMembership = useActiveMembership();
+const PORTAL_NAV_GROUPS: NavGroup[] = [
+  {
+    portal: PortalMode.OPERATIONS,
+    label: 'Command',
+    items: [{ to: '/', label: 'Command Centre', icon: Activity, end: true }],
+  },
+  {
+    portal: PortalMode.DONATIONS,
+    label: 'Donor & Intake',
+    items: [{ to: '/donations', label: 'Donations', icon: HeartHandshake }],
+  },
+  {
+    portal: PortalMode.WAREHOUSE,
+    label: 'Warehouse',
+    items: [{ to: '/inventory', label: 'Inventory & Ledger', icon: Boxes }],
+  },
+  {
+    portal: PortalMode.SHELTER,
+    label: 'Shelter',
+    items: [{ to: '/requests', label: 'Resource Requests', icon: ClipboardList }],
+  },
+  {
+    portal: PortalMode.COORDINATOR,
+    label: 'Allocation Intelligence',
+    items: [
+      { to: '/optimization', label: 'CP-SAT Optimizer', icon: Cpu },
+      { to: '/allocations', label: 'Allocations & Proposals', icon: GitPullRequest },
+    ],
+  },
+  {
+    portal: PortalMode.VOLUNTEER,
+    label: 'Field Logistics',
+    items: [
+      { to: '/deliveries', label: 'Delivery Tasks', icon: Truck },
+      { to: '/volunteers', label: 'Volunteers', icon: Users },
+    ],
+  },
+  {
+    portal: PortalMode.STORAGE,
+    label: 'Documents',
+    items: [{ to: '/storage', label: 'File Storage', icon: FolderOpen }],
+  },
+  {
+    portal: PortalMode.ANALYTICS,
+    label: 'Reporting',
+    items: [{ to: '/analytics', label: 'Analytics & Audit', icon: BarChart3 }],
+  },
+];
 
-  // Close sidebar on navigation on mobile
+const ROUTE_CONTEXT: Array<{ prefix: string; title: string; group: string }> = [
+  { prefix: '/donations', title: 'Donations & Intake', group: 'Donor & Intake' },
+  { prefix: '/inventory', title: 'Warehouse Inventory', group: 'Warehouse' },
+  { prefix: '/requests', title: 'Shelter Requests', group: 'Shelter' },
+  { prefix: '/optimization', title: 'CP-SAT Optimizer', group: 'Allocation Intelligence' },
+  { prefix: '/allocations', title: 'Allocations & Proposals', group: 'Allocation Intelligence' },
+  { prefix: '/deliveries', title: 'Delivery Tasks', group: 'Field Logistics' },
+  { prefix: '/volunteers', title: 'Volunteer Roster', group: 'Field Logistics' },
+  { prefix: '/storage', title: 'Document Storage', group: 'Documents' },
+  { prefix: '/analytics', title: 'Analytics & Audit', group: 'Reporting' },
+];
+
+export function MainLayout() {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [jumpEntity, setJumpEntity] = useState('donations');
+  const [jumpUuid, setJumpUuid] = useState('');
+
+  const location = useLocation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const {
+    user,
+    organizations,
+    activeOrganizationId,
+    activePortal,
+    isPreviewMode,
+    setActivePortal,
+    switchOrganization,
+    logout,
+  } = useAuth();
+
   useEffect(() => {
-    setSidebarOpen(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    setProfileMenuOpen(false);
   }, [location.pathname]);
 
-  const role = activeMembership?.role;
-  const navItems = role ? navigation[role as keyof typeof navigation] || [] : [];
+  const currentContext =
+    ROUTE_CONTEXT.find((ctx) => location.pathname.startsWith(ctx.prefix)) ?? {
+      title: 'Command Centre',
+      group: 'Operations',
+    };
 
-  const handleLogout = async () => {
-    await logout();
+  const handleOrgChange = async (orgId: string) => {
+    try {
+      await switchOrganization(orgId);
+      toast.success('Organization switched');
+    } catch (err) {
+      toast.error('Could not switch organization', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handlePortalQuickJump = (portal: PortalMode) => {
+    setActivePortal(portal);
+    const group = PORTAL_NAV_GROUPS.find((g) => g.portal === portal);
+    if (group && group.items[0]) {
+      navigate(group.items[0].to);
+    }
+  };
+
+  const handleQuickJump = (e: FormEvent) => {
+    e.preventDefault();
+    const id = jumpUuid.trim();
+    if (id) {
+      navigate(`/${jumpEntity}/${id}`);
+    } else {
+      navigate(`/${jumpEntity}`);
+    }
+    setSearchOpen(false);
+    setJumpUuid('');
+  };
+
+  const renderSidebar = (isMobile = false) => {
+    const collapsed = !isMobile && sidebarCollapsed;
+
+    return (
+      <div className="flex h-full flex-col bg-navy-900 text-white border-r border-navy-800">
+        {/* Brand header */}
+        <div className="flex h-14 items-center justify-between border-b border-navy-800 px-3.5">
+          <NavLink
+            to="/"
+            className="flex items-center gap-2.5 min-w-0"
+            onClick={() => isMobile && setMobileNavOpen(false)}
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white shadow-xs">
+              <ShieldCheck className="h-4 w-4" />
+            </div>
+            {!collapsed && (
+              <div className="min-w-0 leading-tight">
+                <span className="block truncate text-sm font-semibold tracking-tight text-white">
+                  Blanket Run
+                </span>
+                <span className="block truncate text-[11px] text-slate-400">
+                  Operations Console
+                </span>
+              </div>
+            )}
+          </NavLink>
+
+          {isMobile ? (
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              className="rounded-md p-1 text-slate-300 hover:bg-navy-800 hover:text-white"
+              aria-label="Close navigation"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              className="rounded-md p-1 text-slate-400 hover:bg-navy-800 hover:text-white transition-colors"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {collapsed ? (
+                <ChevronRight className="h-4 w-4" />
+              ) : (
+                <ChevronLeft className="h-4 w-4" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* Portal focus selector */}
+        {!collapsed && (
+          <div className="border-b border-navy-800 px-3 py-3">
+            <label
+              htmlFor={isMobile ? 'portal-focus-mobile' : 'portal-focus-desktop'}
+              className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1"
+            >
+              Role / Portal Focus
+            </label>
+            <select
+              id={isMobile ? 'portal-focus-mobile' : 'portal-focus-desktop'}
+              value={activePortal}
+              onChange={(e) => {
+                handlePortalQuickJump(e.target.value as PortalMode);
+                if (isMobile) setMobileNavOpen(false);
+              }}
+              className="h-8 w-full rounded-lg border border-navy-700 bg-navy-800 px-2.5 text-xs font-medium text-white focus:border-primary-500 focus:outline-none"
+            >
+              <option value={PortalMode.OPERATIONS}>Command Centre</option>
+              <option value={PortalMode.DONATIONS}>Donor & Intake</option>
+              <option value={PortalMode.WAREHOUSE}>Warehouse Operator</option>
+              <option value={PortalMode.SHELTER}>Shelter Coordinator</option>
+              <option value={PortalMode.COORDINATOR}>Allocation Intelligence</option>
+              <option value={PortalMode.VOLUNTEER}>Field Logistics</option>
+              <option value={PortalMode.STORAGE}>Document Storage</option>
+              <option value={PortalMode.ANALYTICS}>Analytics & Audit</option>
+            </select>
+          </div>
+        )}
+
+        {/* Navigation groups */}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Primary">
+          {PORTAL_NAV_GROUPS.map((group) => (
+            <div key={group.portal} className="space-y-1">
+              {!collapsed && (
+                <div className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {group.label}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    title={collapsed ? item.label : undefined}
+                    onClick={() => {
+                      setActivePortal(group.portal);
+                      if (isMobile) setMobileNavOpen(false);
+                    }}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors duration-150',
+                        collapsed && 'justify-center px-2',
+                        isActive
+                          ? 'bg-primary-600 text-white shadow-xs'
+                          : 'text-slate-300 hover:bg-navy-800 hover:text-white',
+                      )
+                    }
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {/* Bottom organization + user footer */}
+        <div className="border-t border-navy-800 p-3 space-y-2">
+          {!collapsed && (
+            <div className="rounded-lg bg-navy-800/80 px-2.5 py-2">
+              <p className="truncate text-xs font-medium text-white">
+                {user?.organization_name || 'No Organization'}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">{user?.email || 'Operator'}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={logout}
+            title={collapsed ? (isPreviewMode ? 'Exit Preview' : 'Sign Out') : undefined}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-navy-800 hover:text-white transition-colors cursor-pointer',
+              collapsed && 'justify-center',
+            )}
+          >
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            {!collapsed && <span>{isPreviewMode ? 'Exit Preview' : 'Sign Out'}</span>}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50">
-      {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sidebar */}
+    <div className="min-h-screen bg-canvas flex">
+      {/* Desktop sidebar */}
       <aside
         className={cn(
-          'sidebar z-40 transition-transform duration-200 ease-in-out',
-          sidebarCollapsed && 'sidebar-collapsed',
-          sidebarOpen && 'translate-x-0',
-          !sidebarOpen && '-translate-x-full lg:translate-x-0'
+          'hidden lg:block lg:shrink-0 transition-[width] duration-200',
+          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64',
         )}
-        aria-label="Main navigation"
       >
-        {/* Logo */}
-        <div className="flex items-center justify-between h-16 px-4 border-b border-neutral-200">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center">
-              <svg className="h-5 w-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-            </div>
-            {!sidebarCollapsed && (
-              <span className="text-lg font-bold text-neutral-900">Blanket Run</span>
-            )}
-          </div>
-          <button
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="btn btn-ghost btn-sm p-1.5 lg:hidden"
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
-          </button>
-        </div>
-
-        {/* Navigation */}
-        <nav className="sidebar-nav flex-1 overflow-y-auto" role="navigation" aria-label="Main menu">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.href}
-              to={item.href}
-              className={({ isActive }) =>
-                cn(
-                  'sidebar-item flex items-center gap-3',
-                  isActive ? 'sidebar-item-active' : ''
-                )
-              }
-              title={sidebarCollapsed ? item.label : undefined}
-            >
-              <NavIcon name={item.icon} className="sidebar-item-icon" aria-hidden="true" />
-              {!sidebarCollapsed && <span>{item.label}</span>}
-            </NavLink>
-          ))}
-
-          {/* Role indicator */}
-          {!sidebarCollapsed && role && (
-            <div className="mt-6 pt-4 border-t border-neutral-200 px-3">
-              <p className="text-xs font-medium text-neutral-500 uppercase tracking-wider mb-2">Current Role</p>
-              <span className="badge badge-info">{ROLE_LABELS[role as UserRole]}</span>
-            </div>
-          )}
-        </nav>
-
-        {/* User menu */}
-        {!sidebarCollapsed && user && (
-          <div className="p-4 border-t border-neutral-200">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center">
-                <User className="h-4 w-4 text-primary-600" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-neutral-900 truncate">{user.full_name}</p>
-                <p className="text-xs text-neutral-500 truncate">{user.email}</p>
-              </div>
-            </div>
-            <div className="flex gap-2 mt-3">
-              <Button variant="ghost" size="sm" className="flex-1" onClick={() => {}}>
-                <Settings className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" className="flex-1" onClick={() => {}}>
-                <Bell className="h-4 w-4" />
-              </Button>
-              <Button variant="ghost" size="sm" className="flex-1 text-danger-600 hover:bg-danger-50" onClick={handleLogout}>
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        )}
+        <div className="sticky top-0 h-screen">{renderSidebar(false)}</div>
       </aside>
 
-      {/* Main content */}
-      <div
-        className={cn(
-          'transition-all duration-200 lg:ml-64',
-          sidebarCollapsed && 'lg:ml-16'
-        )}
-      >
-        {/* Top bar */}
-        <header className="sticky top-0 z-30 bg-white border-b border-neutral-200">
-          <div className="flex items-center justify-between h-16 px-4 sm:px-6">
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="btn btn-ghost btn-sm lg:hidden"
-                aria-label="Open menu"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
-              <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="btn btn-ghost btn-sm hidden lg:flex"
-                aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              >
-                {sidebarCollapsed ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
-              </button>
+      {/* Mobile drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-navy-950/60"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-64 max-w-[85vw]">{renderSidebar(true)}</div>
+        </div>
+      )}
+
+      {/* Main workspace column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 shadow-xs">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              className="rounded-lg border border-border p-1.5 text-ink hover:bg-surface-muted lg:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
+            <div className="hidden sm:flex items-center gap-2 text-xs text-ink-muted min-w-0">
+              <span>{currentContext.group}</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-semibold text-ink truncate">{currentContext.title}</span>
             </div>
 
-            <div className="flex items-center gap-4">
-              {role && !sidebarCollapsed && (
-                <span className="badge badge-info hidden sm:inline-flex">{ROLE_LABELS[role as UserRole]}</span>
-              )}
-              <div className="flex items-center gap-3">
-                <Button variant="ghost" size="sm" onClick={() => {}}>
-                  <Bell className="h-5 w-5" />
-                </Button>
-                {user && (
-                  <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center">
-                      <User className="h-4 w-4 text-primary-600" />
-                    </div>
-                    <span className="hidden sm:block text-sm font-medium text-neutral-700">{user.full_name}</span>
-                  </div>
+            {isPreviewMode && (
+              <span className="inline-flex items-center rounded-md border border-warning-600/30 bg-warning-50 px-2 py-0.5 text-[11px] font-medium text-warning-800 whitespace-nowrap">
+                Preview Mode
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {/* Quick UUID / Route Jump */}
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface-subtle px-2.5 text-xs text-ink-muted hover:border-border-strong hover:text-ink transition-colors cursor-pointer"
+              aria-label="Quick record lookup"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Lookup UUID / Jump…</span>
+              <kbd className="hidden md:inline rounded border border-border bg-surface px-1 text-[10px] font-mono text-ink-subtle">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            {/* Organization Switcher */}
+            <div className="flex items-center gap-1.5">
+              <Building2 className="h-4 w-4 text-ink-muted shrink-0 hidden sm:block" />
+              <label htmlFor="org-switcher" className="sr-only">
+                Active Organization
+              </label>
+              <select
+                id="org-switcher"
+                value={activeOrganizationId || ''}
+                onChange={(e) => handleOrgChange(e.target.value)}
+                disabled={organizations.length === 0}
+                className="h-8 max-w-[200px] rounded-lg border border-border bg-surface-subtle px-2.5 text-xs font-medium text-ink focus:border-primary-600 focus:outline-none"
+              >
+                {organizations.length === 0 ? (
+                  <option value="">{user?.organization_name || 'No organization'}</option>
+                ) : (
+                  organizations.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} ({org.status})
+                    </option>
+                  ))
                 )}
-              </div>
+              </select>
+            </div>
+
+            {/* User Profile Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((o) => !o)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-subtle cursor-pointer"
+              >
+                <User className="h-3.5 w-3.5 text-ink-muted" />
+                <span className="hidden sm:inline max-w-[120px] truncate">
+                  {user?.full_name || 'Operator'}
+                </span>
+                <ChevronDown className="h-3 w-3 text-ink-muted" />
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-60 rounded-xl border border-border bg-surface p-2 shadow-lg z-40"
+                >
+                  <div className="border-b border-border px-2.5 py-2">
+                    <p className="truncate text-xs font-semibold text-ink">
+                      {user?.full_name || 'Operator'}
+                    </p>
+                    <p className="truncate text-[11px] text-ink-muted">{user?.email || '—'}</p>
+                    <p className="mt-1 truncate text-[11px] font-mono text-ink-subtle">
+                      Org: {user?.organization_name || '—'}
+                    </p>
+                  </div>
+                  <div className="pt-1.5">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={logout}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-danger-700 hover:bg-danger-50 cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>{isPreviewMode ? 'Exit Preview Mode' : 'Sign Out'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </header>
 
-        {/* Page content */}
-        <main className="p-4 sm:p-6 lg:p-8" role="main">
-          <Outlet />
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-[1400px]">
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      <Modal
+        open={searchOpen}
+        title="Quick Record Lookup & Navigation"
+        description="Jump directly to any domain workspace or open a specific entity by UUID."
+        onClose={() => setSearchOpen(false)}
+      >
+        <form onSubmit={handleQuickJump} className="space-y-4">
+          <Field label="Domain Workspace">
+            <Select value={jumpEntity} onChange={(e) => setJumpEntity(e.target.value)}>
+              <option value="donations">Donations</option>
+              <option value="inventory">Inventory Batches</option>
+              <option value="requests">Shelter Requests</option>
+              <option value="optimization">Optimization Runs</option>
+              <option value="allocations">Allocations</option>
+              <option value="deliveries">Delivery Tasks</option>
+              <option value="volunteers">Volunteers</option>
+              <option value="storage">File Storage (list)</option>
+              <option value="analytics">Analytics & Audit (overview)</option>
+            </Select>
+          </Field>
+          {jumpEntity !== 'storage' && jumpEntity !== 'analytics' && (
+            <Field label="Record UUID (optional)" hint="Leave blank to open the domain list view.">
+              <Input
+                autoFocus
+                value={jumpUuid}
+                onChange={(e) => setJumpUuid(e.target.value)}
+                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                className="font-mono text-xs"
+              />
+            </Field>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setSearchOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Go to Workspace</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

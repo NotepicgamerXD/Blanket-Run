@@ -1,176 +1,90 @@
-// Auth hooks for authentication flow
-
-import { useEffect, useCallback } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { authApi } from '@/shared/api/endpoints';
+import { PortalMode } from '@/shared/constants/enums';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { authApi } from '@/shared/api';
 import {
-  getLoginUrl,
-  getSignupUrl,
-  getLogoutUrl,
-  exchangeCodeForTokens,
-  parseAuthCallback,
-  isAuthCallback,
-  refreshAccessToken,
-  globalSignOut,
+  buildCognitoLoginUrl,
+  buildCognitoLogoutUrl,
+  isCognitoConfigured,
 } from '@/features/auth/services/cognito';
 
 export function useAuth() {
-  const {
-    accessToken,
-    refreshToken,
-    setTokens,
-    setUser,
-    setLoading,
-    logout: storeLogout,
-    isLoading,
-    isAuthenticated,
-  } = useAuthStore();
   const navigate = useNavigate();
-  const location = useLocation();
+  const queryClient = useQueryClient();
+  const store = useAuthStore();
 
-  // Initialize auth on app load
-  useEffect(() => {
-    const initAuth = async () => {
-      // Check if we're in an auth callback
-      if (isAuthCallback()) {
-        const { code, error, errorDescription, state } = parseAuthCallback();
+  const loadProfileAndOrgs = useCallback(async () => {
+    const [me, orgs] = await Promise.all([authApi.me(), authApi.listOrganizations()]);
+    store.setSessionData(me, orgs);
+    return { me, orgs };
+  }, [store]);
 
-        if (error) {
-          console.error('Auth error:', error, errorDescription);
-          navigate('/login?error=' + encodeURIComponent(errorDescription || error));
-          return;
-        }
-
-        if (code && state) {
-          try {
-            const tokens = await exchangeCodeForTokens(code, state);
-            setTokens(tokens.accessToken, tokens.refreshToken, tokens.idToken);
-            await loadUserProfile(tokens.accessToken);
-            navigate('/');
-          } catch (err) {
-            console.error('Token exchange failed:', err);
-            navigate('/login?error=authentication_failed');
-          }
-        }
-        return;
+  const signInWithToken = useCallback(
+    async (token: string) => {
+      const trimmed = token.trim().replace(/^Bearer\s+/i, '');
+      if (!trimmed) {
+        throw new Error('Please paste a valid Cognito JWT bearer token.');
       }
-
-      // If we have tokens, load user profile
-      if (accessToken) {
-        try {
-          await loadUserProfile(accessToken);
-        } catch (err) {
-          // If token expired, try to refresh
-          if (refreshToken) {
-            try {
-              const tokens = await refreshAccessToken(refreshToken);
-              setTokens(tokens.accessToken, tokens.refreshToken, tokens.idToken);
-              await loadUserProfile(tokens.accessToken);
-            } catch (refreshErr) {
-              console.error('Token refresh failed:', refreshErr);
-              storeLogout();
-              navigate('/login');
-            }
-          } else {
-            storeLogout();
-            navigate('/login');
-          }
-        }
-      } else {
-        setLoading(false);
-      }
-    };
-
-    initAuth();
-  }, [accessToken, refreshToken, navigate, setTokens, setLoading, storeLogout]);
-
-  const loadUserProfile = async (token: string) => {
-    try {
-      const response = await authApi.me();
-      setUser(response.user, response.active_membership, response.permissions);
-    } catch (err) {
-      throw err;
-    }
-  };
-
-  const login = useCallback(() => {
-    window.location.href = getLoginUrl();
-  }, []);
-
-  const signup = useCallback(() => {
-    window.location.href = getSignupUrl();
-  }, []);
-
-  const logout = useCallback(async () => {
-    if (accessToken) {
+      store.setTokens(trimmed);
       try {
-        await globalSignOut(accessToken);
+        await loadProfileAndOrgs();
+        navigate('/');
       } catch (err) {
-        console.warn('Global sign out failed:', err);
-      }
-    }
-    storeLogout();
-    window.location.href = getLogoutUrl();
-  }, [accessToken, storeLogout]);
-
-  const switchOrganization = useCallback(
-    async (membershipId: string) => {
-      // This would call an API to switch active membership
-      // For now, we'll reload the user profile
-      if (accessToken) {
-        await loadUserProfile(accessToken);
+        store.logout();
+        throw err;
       }
     },
-    [accessToken]
+    [loadProfileAndOrgs, navigate, store],
   );
 
-  return {
-    // State
-    isAuthenticated,
-    isLoading,
-    user: useAuthStore((state) => state.user),
-    activeMembership: useAuthStore((state) => state.activeMembership),
-    permissions: useAuthStore((state) => state.permissions),
-
-    // Actions
-    login,
-    signup,
-    logout,
-    switchOrganization,
-    refreshProfile: () => accessToken && loadUserProfile(accessToken),
-  };
-}
-
-// Hook for protected routes
-export function useRequireAuth(redirectTo: string = '/login') {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  const navigate = useNavigate();
-  const location = useLocation();
-
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      navigate(redirectTo, { state: { from: location } });
+  const signInWithCognito = useCallback(async () => {
+    if (!isCognitoConfigured()) {
+      throw new Error('Cognito environment variables are not configured in frontend/.env.local.');
     }
-  }, [isAuthenticated, isLoading, navigate, redirectTo, location]);
+    const url = await buildCognitoLoginUrl();
+    window.location.href = url;
+  }, []);
 
-  return { isAuthenticated, isLoading };
-}
+  const enterPreview = useCallback(
+    (portal: PortalMode = PortalMode.OPERATIONS) => {
+      store.enterPreviewMode(portal);
+      navigate('/');
+    },
+    [navigate, store],
+  );
 
-// Hook for role-based access
-export function useRequireRole(allowedRoles: string[], redirectTo: string = '/') {
-  const { isAuthenticated, isLoading } = useAuthStore();
-  const activeMembership = useAuthStore((state) => state.activeMembership);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      const userRole = activeMembership?.role;
-      if (!userRole || !allowedRoles.includes(userRole)) {
-        navigate(redirectTo);
+  const switchOrganization = useCallback(
+    async (orgId: string) => {
+      if (!store.isPreviewMode) {
+        await authApi.switchOrganization(orgId);
       }
-    }
-  }, [isAuthenticated, isLoading, activeMembership, allowedRoles, navigate]);
+      store.setActiveOrganizationId(orgId);
+      await queryClient.invalidateQueries();
+    },
+    [queryClient, store],
+  );
 
-  return { isAuthenticated, isLoading, hasAccess: allowedRoles.includes(activeMembership?.role || '') };
+  const logout = useCallback(() => {
+    const wasPreview = store.isPreviewMode;
+    store.logout();
+    queryClient.clear();
+    if (!wasPreview && isCognitoConfigured()) {
+      window.location.href = buildCognitoLogoutUrl();
+    } else {
+      navigate('/login');
+    }
+  }, [navigate, queryClient, store]);
+
+  return {
+    ...store,
+    cognitoConfigured: isCognitoConfigured(),
+    loadProfileAndOrgs,
+    signInWithToken,
+    signInWithCognito,
+    enterPreview,
+    switchOrganization,
+    logout,
+  };
 }

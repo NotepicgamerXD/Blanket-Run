@@ -1,68 +1,120 @@
-// Auth store with Zustand for client-side state management
-
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import type { UserProfile, Membership, UserRole } from '@/shared/types/api';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { PortalMode } from '@/shared/constants/enums';
+import type { AuthMeResponse, OrganizationSummary } from '@/shared/types/api';
 
-interface AuthState {
-  // Tokens
+export interface AuthState {
   accessToken: string | null;
   refreshToken: string | null;
   idToken: string | null;
-
-  // User profile
-  user: UserProfile | null;
-  activeMembership: Membership | null;
-  permissions: string[];
-
-  // Loading states
+  isPreviewMode: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
 
-  // Actions
-  setTokens: (accessToken: string, refreshToken: string, idToken?: string) => void;
-  setUser: (user: UserProfile, activeMembership: Membership | null, permissions: string[]) => void;
-  setActiveMembership: (membership: Membership | null) => void;
+  user: AuthMeResponse | null;
+  organizations: OrganizationSummary[];
+  activeOrganizationId: string | null;
+  activePortal: PortalMode;
+
+  setTokens: (accessToken: string, refreshToken?: string | null, idToken?: string | null) => void;
+  setSessionData: (user: AuthMeResponse, organizations: OrganizationSummary[]) => void;
+  setActiveOrganizationId: (organizationId: string) => void;
+  setActivePortal: (portal: PortalMode) => void;
+  enterPreviewMode: (portal?: PortalMode) => void;
   setLoading: (loading: boolean) => void;
   logout: () => void;
-  hasRole: (role: UserRole) => boolean;
-  hasPermission: (permission: string) => boolean;
-  getOrganizationId: () => string | null;
-  getOrganizationType: () => string | null;
 }
+
+const PREVIEW_ORG_ID = '11111111-1111-4111-8111-111111111111';
+const PREVIEW_USER: AuthMeResponse = {
+  user_id: '22222222-2222-4222-8222-222222222222',
+  email: 'coordinator@blanketrun.local',
+  full_name: 'Field Coordinator (Preview)',
+  organization_id: PREVIEW_ORG_ID,
+  organization_name: 'Metro Winter Relief Hub',
+};
+
+const PREVIEW_ORGS: OrganizationSummary[] = [
+  {
+    id: PREVIEW_ORG_ID,
+    name: 'Metro Winter Relief Hub',
+    slug: 'metro-winter-relief',
+    status: 'active',
+  },
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    name: 'Northside Emergency Shelter',
+    slug: 'northside-shelter',
+    status: 'active',
+  },
+];
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set, get) => ({
-      // Initial state
+    (set) => ({
       accessToken: null,
       refreshToken: null,
       idToken: null,
-      user: null,
-      activeMembership: null,
-      permissions: [],
-      isLoading: true,
+      isPreviewMode: false,
+      isLoading: false,
       isAuthenticated: false,
+      user: null,
+      organizations: [],
+      activeOrganizationId: null,
+      activePortal: PortalMode.OPERATIONS,
 
-      // Actions
-      setTokens: (accessToken, refreshToken, idToken) =>
+      setTokens: (accessToken, refreshToken = null, idToken = null) =>
         set({
           accessToken,
           refreshToken,
           idToken,
-          isAuthenticated: !!accessToken,
+          isPreviewMode: false,
+          isAuthenticated: Boolean(accessToken),
         }),
 
-      setUser: (user, activeMembership, permissions) =>
-        set({
+      setSessionData: (user, organizations) =>
+        set((state) => ({
           user,
-          activeMembership,
-          permissions,
+          organizations,
+          activeOrganizationId:
+            state.activeOrganizationId &&
+            organizations.some((o) => o.id === state.activeOrganizationId)
+              ? state.activeOrganizationId
+              : user.organization_id || organizations[0]?.id || null,
+          isAuthenticated: true,
           isLoading: false,
+        })),
+
+      setActiveOrganizationId: (organizationId) =>
+        set((state) => {
+          const matchedOrg = state.organizations.find((o) => o.id === organizationId);
+          return {
+            activeOrganizationId: organizationId,
+            user: state.user && matchedOrg
+              ? {
+                  ...state.user,
+                  organization_id: matchedOrg.id,
+                  organization_name: matchedOrg.name,
+                }
+              : state.user,
+          };
         }),
 
-      setActiveMembership: (activeMembership) =>
-        set({ activeMembership }),
+      setActivePortal: (activePortal) => set({ activePortal }),
+
+      enterPreviewMode: (portal = PortalMode.OPERATIONS) =>
+        set({
+          accessToken: null,
+          refreshToken: null,
+          idToken: null,
+          isPreviewMode: true,
+          isAuthenticated: true,
+          isLoading: false,
+          user: PREVIEW_USER,
+          organizations: PREVIEW_ORGS,
+          activeOrganizationId: PREVIEW_ORG_ID,
+          activePortal: portal,
+        }),
 
       setLoading: (isLoading) => set({ isLoading }),
 
@@ -71,46 +123,28 @@ export const useAuthStore = create<AuthState>()(
           accessToken: null,
           refreshToken: null,
           idToken: null,
-          user: null,
-          activeMembership: null,
-          permissions: [],
+          isPreviewMode: false,
           isAuthenticated: false,
           isLoading: false,
+          user: null,
+          organizations: [],
+          activeOrganizationId: null,
+          activePortal: PortalMode.OPERATIONS,
         }),
-
-      hasRole: (role) => {
-        const { activeMembership } = get();
-        return activeMembership?.role === role;
-      },
-
-      hasPermission: (permission) => {
-        const { permissions } = get();
-        return permissions.includes(permission) || permissions.includes('*');
-      },
-
-      getOrganizationId: () => get().activeMembership?.organization_id ?? null,
-
-      getOrganizationType: () => get().activeMembership?.organization_type ?? null,
     }),
     {
-      name: 'blanket-run-auth',
+      name: 'blanket-run-session',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         accessToken: state.accessToken,
         refreshToken: state.refreshToken,
         idToken: state.idToken,
+        isPreviewMode: state.isPreviewMode,
+        user: state.user,
+        organizations: state.organizations,
+        activeOrganizationId: state.activeOrganizationId,
+        activePortal: state.activePortal,
       }),
-    }
-  )
+    },
+  ),
 );
-
-// Selectors for common use cases
-export const useAccessToken = () => useAuthStore((state) => state.accessToken);
-export const useRefreshToken = () => useAuthStore((state) => state.refreshToken);
-export const useUser = () => useAuthStore((state) => state.user);
-export const useActiveMembership = () => useAuthStore((state) => state.activeMembership);
-export const usePermissions = () => useAuthStore((state) => state.permissions);
-export const useIsAuthenticated = () => useAuthStore((state) => state.isAuthenticated);
-export const useIsLoading = () => useAuthStore((state) => state.isLoading);
-export const useHasRole = (role: UserRole) => useAuthStore((state) => state.hasRole(role));
-export const useHasPermission = (permission: string) => useAuthStore((state) => state.hasPermission(permission));

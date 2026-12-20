@@ -1,320 +1,520 @@
-// Typed API endpoints organized by feature
+// Strictly mapped to backend/app/ routes (76 endpoints across 10 routers)
 
 import { apiClient } from './client';
 import type {
-  // Auth
+  AddDonationItemParams,
+  AddRequestItemParams,
+  AllocationDetail,
+  AllocationListItem,
   AuthMeResponse,
-  // Organizations
-  Organization,
-  CreateOrganizationRequest,
-  UpdateOrganizationRequest,
-  OrganizationMember,
-  AddMemberRequest,
-  UpdateMemberRequest,
-  // Locations
-  Location,
-  // Items
-  ItemCategory,
-  Item,
-  // Donations
-  Donation,
-  CreateDonationRequest,
-  SubmitDonationRequest,
-  ReceiveDonationRequest,
-  VerifyDonationRequest,
-  DonationVerificationHistory,
-  DonationItem,
-  // Inventory
-  InventoryBatch,
-  InventoryMovement,
-  InventorySummary,
-  InventoryFilters,
-  // Requests
-  ShelterRequest,
-  CreateRequestRequest,
-  ShelterRequestItem,
-  // Optimization
-  OptimizationRun,
-  OptimizationProposal,
-  ProposedMatch,
-  // Allocations
-  AllocationPlan,
-  Allocation,
-  ApproveAllocationRequest,
-  RejectAllocationRequest,
-  // Delivery
-  DeliveryTask,
-  DeliveryEvent,
-  AcceptTaskRequest,
-  PickupTaskRequest,
-  CompleteTaskRequest,
-  FailTaskRequest,
-  // Files
-  StoredFile,
-  UploadIntentRequest,
-  UploadIntentResponse,
-  ConfirmUploadRequest,
+  BackendPaginatedResponse,
+  CreateDeliveryTaskRequest,
+  CreateDonationParams,
+  CreateInventoryBatchParams,
+  CreateRequestParams,
+  CreateVolunteerRequest,
+  DeliveryTaskDetail,
+  DeliveryTaskListItem,
+  DonationDetail,
+  DonationListItem,
   DownloadUrlResponse,
-  // Analytics
-  AnalyticsOverview,
-  InventoryAnalytics,
-  RequestAnalytics,
-  AllocationAnalytics,
-  DeliveryAnalytics,
-  AuditLog,
-  AuditFilters,
-  // Pagination
-  PaginatedResponse,
+  HealthResponse,
+  InventoryBatchDetail,
+  InventoryBatchSummary,
+  InventoryMovement,
+  OptimizationRunDetail,
+  OptimizationRunRequest,
+  OptimizationRunResponse,
+  OptimizationRunResultResponse,
+  OptimizationRunSummary,
+  OrganizationSummary,
+  ProposalDetail,
+  ReceiveDonationRequest,
+  RequestDetail,
+  StatusHistoryEntry,
+  StoredFileDetail,
+  StoredFileListItem,
+  SwitchOrganizationResponse,
+  UpdateVolunteerRequest,
+  UploadUrlResponse,
+  ValidateTokenResponse,
+  VolunteerDetail,
+  VolunteerListItem,
 } from '@/shared/types/api';
 
 // ============================================
-// Auth
+// Health
+// ============================================
+export const healthApi = {
+  get: () => apiClient.get<HealthResponse>('/health'),
+  live: () => apiClient.get<{ status: string }>('/health/live'),
+  ready: () => apiClient.get<{ status: string; database: string }>('/health/ready'),
+};
+
+// ============================================
+// Auth (/auth)
 // ============================================
 export const authApi = {
   me: () => apiClient.get<AuthMeResponse>('/auth/me'),
-  validateToken: () => apiClient.post<{ valid: boolean }>('/auth/validate-token'),
+  listOrganizations: () => apiClient.get<OrganizationSummary[]>('/auth/organizations'),
   switchOrganization: (orgId: string) =>
-    apiClient.post<{ success: boolean }>(`/auth/organizations/${orgId}/switch`),
+    apiClient.post<SwitchOrganizationResponse>(`/auth/organizations/${orgId}/switch`),
+  validateToken: (token: string) =>
+    apiClient.post<ValidateTokenResponse>('/auth/validate-token', { token }),
 };
 
 // ============================================
-// Organizations
-// ============================================
-export const organizationsApi = {
-  list: (params?: { page?: number; page_size?: number; search?: string }) =>
-    apiClient.getPaginated<Organization>('/organizations', params),
-
-  get: (id: string) => apiClient.get<Organization>(`/organizations/${id}`),
-
-  create: (data: CreateOrganizationRequest) => apiClient.post<Organization>('/organizations', data),
-
-  update: (id: string, data: UpdateOrganizationRequest) =>
-    apiClient.patch<Organization>(`/organizations/${id}`, data),
-
-  delete: (id: string) => apiClient.delete<void>(`/organizations/${id}`),
-
-  // Members
-  listMembers: (orgId: string, params?: { page?: number; page_size?: number }) =>
-    apiClient.getPaginated<OrganizationMember>(`/organizations/${orgId}/members`, params),
-
-  addMember: (orgId: string, data: AddMemberRequest) =>
-    apiClient.post<OrganizationMember>(`/organizations/${orgId}/members`, data),
-
-  updateMember: (orgId: string, memberId: string, data: UpdateMemberRequest) =>
-    apiClient.patch<OrganizationMember>(`/organizations/${orgId}/members/${memberId}`, data),
-
-  removeMember: (orgId: string, memberId: string) =>
-    apiClient.delete<void>(`/organizations/${orgId}/members/${memberId}`),
-};
-
-// ============================================
-// Locations
-// ============================================
-export const locationsApi = {
-  list: (orgId: string, params?: { page?: number; page_size?: number; is_active?: boolean }) =>
-    apiClient.getPaginated<Location>(`/organizations/${orgId}/locations`, params),
-
-  get: (orgId: string, id: string) => apiClient.get<Location>(`/organizations/${orgId}/locations/${id}`),
-
-  create: (orgId: string, data: Omit<Location, 'id' | 'organization_id' | 'created_at' | 'updated_at'>) =>
-    apiClient.post<Location>(`/organizations/${orgId}/locations`, data),
-
-  update: (orgId: string, id: string, data: Partial<Location>) =>
-    apiClient.patch<Location>(`/organizations/${orgId}/locations/${id}`, data),
-
-  delete: (orgId: string, id: string) => apiClient.delete<void>(`/organizations/${orgId}/locations/${id}`),
-};
-
-// ============================================
-// Items & Categories
-// ============================================
-export const itemsApi = {
-  listCategories: (params?: { page?: number; page_size?: number; is_active?: boolean }) =>
-    apiClient.getPaginated<ItemCategory>('/item-categories', params),
-
-  getCategory: (id: string) => apiClient.get<ItemCategory>(`/item-categories/${id}`),
-
-  listItems: (params?: { page?: number; page_size?: number; category_id?: string; is_active?: boolean; search?: string }) =>
-    apiClient.getPaginated<Item>('/items', params),
-
-  getItem: (id: string) => apiClient.get<Item>(`/items/${id}`),
-};
-
-// ============================================
-// Donations
+// Donations (/donations)
 // ============================================
 export const donationsApi = {
-  list: (params?: {
-    page?: number;
-    page_size?: number;
-    status?: string;
-    organization_id?: string;
-    date_from?: string;
-    date_to?: string;
-  }) => apiClient.getPaginated<Donation>('/donations', params),
+  list: (params?: { page?: number; page_size?: number; status?: string }) =>
+    apiClient.get<BackendPaginatedResponse<DonationListItem>>('/donations/', params),
 
-  get: (id: string) => apiClient.get<Donation>(`/donations/${id}`),
+  get: (donationId: string) => apiClient.get<DonationDetail>(`/donations/${donationId}`),
 
-  create: (data: CreateDonationRequest) => apiClient.post<Donation>('/donations', data),
+  create: (params: CreateDonationParams) =>
+    apiClient.post<{ donation_id: string; donation_number: string; status: string; message: string }>(
+      '/donations/',
+      undefined,
+      params as unknown as Record<string, unknown>,
+    ),
 
-  submit: (id: string, data: SubmitDonationRequest) => apiClient.post<Donation>(`/donations/${id}/submit`, data),
+  updateStatus: (donationId: string, status: string) =>
+    apiClient.patch<{ donation_id: string; status: string; message: string }>(
+      `/donations/${donationId}/status`,
+      undefined,
+      { status },
+    ),
 
-  addItem: (donationId: string, data: { item_id: string; declared_quantity: number; condition?: string; expiry_date?: string; notes?: string }) =>
-    apiClient.post<DonationItem>(`/donations/${donationId}/items`, data),
+  cancel: (donationId: string, reason: string) =>
+    apiClient.post<{ donation_id: string; status: string; message: string }>(
+      `/donations/${donationId}/cancel`,
+      undefined,
+      { reason },
+    ),
 
-  updateItem: (donationId: string, itemId: string, data: Partial<DonationItem>) =>
-    apiClient.patch<DonationItem>(`/donations/${donationId}/items/${itemId}`, data),
+  addItem: (donationId: string, params: AddDonationItemParams) =>
+    apiClient.post<{ item_id: string; message: string }>(
+      `/donations/${donationId}/items`,
+      undefined,
+      params as unknown as Record<string, unknown>,
+    ),
 
-  removeItem: (donationId: string, itemId: string) =>
-    apiClient.delete<void>(`/donations/${donationId}/items/${itemId}`),
-
-  // Upload
-  createUploadIntent: (data: UploadIntentRequest) => apiClient.post<UploadIntentResponse>('/storage/upload-url', data),
-
-  confirmUpload: (fileId: string) => apiClient.post<StoredFile>(`/storage/${fileId}/confirm`),
-
-  // Verification (collection centre)
-  receive: (id: string, data: ReceiveDonationRequest) => apiClient.post<Donation>(`/donations/${id}/receive`, data),
-
-  verify: (id: string, data: VerifyDonationRequest) =>
-    apiClient.patch<Donation>(`/donations/${id}/status`, data),
-
-  getVerificationHistory: (id: string) =>
-    apiClient.get<DonationVerificationHistory[]>(`/donations/${id}/verification-history`),
-
-  cancel: (id: string) => apiClient.post<Donation>(`/donations/${id}/cancel`, {}),
+  receive: (donationId: string, body: ReceiveDonationRequest) =>
+    apiClient.post<{ donation_id: string; status: string; message: string }>(
+      `/donations/${donationId}/receive`,
+      body,
+    ),
 };
 
 // ============================================
-// Inventory
+// Inventory (/inventory)
 // ============================================
 export const inventoryApi = {
-  listBatches: (filters?: InventoryFilters) => apiClient.getPaginated<InventoryBatch>('/inventory/batches', filters as Record<string, unknown>),
+  listBatches: (params?: { page?: number; page_size?: number; status?: string; location?: string }) =>
+    apiClient.get<BackendPaginatedResponse<InventoryBatchSummary>>('/inventory/batches', params),
 
-  getBatch: (id: string) => apiClient.get<InventoryBatch>(`/inventory/batches/${id}`),
+  getBatch: (batchId: string) => apiClient.get<InventoryBatchDetail>(`/inventory/batches/${batchId}`),
 
-  getBatchMovements: (id: string, params?: { page?: number; page_size?: number }) =>
-    apiClient.getPaginated<InventoryMovement>(`/inventory/batches/${id}/movements`, params),
+  createBatch: (params: CreateInventoryBatchParams) =>
+    apiClient.post<{ batch_id: string; status: string; message: string }>(
+      '/inventory/batches',
+      undefined,
+      params as unknown as Record<string, unknown>,
+    ),
 
-  getSummary: (params?: { organization_id?: string }) => apiClient.get<InventorySummary>('/inventory/summary', { params }),
+  getBatchMovements: (batchId: string, limit = 100) =>
+    apiClient.get<InventoryMovement[]>(`/inventory/batches/${batchId}/movements`, { limit }),
 
-  adjustQuantity: (batchId: string, data: { quantity: number; movement_type: string; notes?: string }) =>
-    apiClient.post<InventoryMovement>(`/inventory/batches/${batchId}/adjust`, data),
+  listMovements: (limit = 200) => apiClient.get<InventoryMovement[]>('/inventory/movements', { limit }),
+
+  reserve: (batchId: string, params: { quantity: number; reference_type?: string; reference_id?: string }) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_available: number;
+      quantity_reserved: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/reserve`, undefined, params),
+
+  release: (batchId: string, params: { quantity: number; reference_type?: string; reference_id?: string }) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_available: number;
+      quantity_reserved: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/release`, undefined, params),
+
+  pickup: (batchId: string, params: { quantity: number; reference_type?: string; reference_id?: string }) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_reserved: number;
+      quantity_in_transit: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/pickup`, undefined, params),
+
+  deliver: (batchId: string, params: { quantity: number; reference_type?: string; reference_id?: string }) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_in_transit: number;
+      quantity_delivered: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/deliver`, undefined, params),
+
+  returnStock: (
+    batchId: string,
+    params: { quantity: number; condition: 'good' | 'damaged' | 'expired'; reference_type?: string; reference_id?: string },
+  ) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_available: number;
+      quantity_delivered: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/return`, undefined, params),
+
+  adjust: (batchId: string, params: { adjustment: number; reason: string }) =>
+    apiClient.post<{
+      batch_id: string;
+      quantity_total: number;
+      quantity_available: number;
+      message: string;
+    }>(`/inventory/batches/${batchId}/adjust`, undefined, params),
 };
 
 // ============================================
-// Shelter Requests
+// Requests (/requests)
 // ============================================
 export const requestsApi = {
-  list: (params?: {
-    page?: number;
-    page_size?: number;
-    status?: string;
-    organization_id?: string;
-    urgency?: string;
-  }) => apiClient.getPaginated<ShelterRequest>('/requests', params),
+  list: (params?: { page?: number; page_size?: number; status?: string; priority?: string }) =>
+    apiClient.get<BackendPaginatedResponse<RequestDetail>>('/requests/', params),
 
-  get: (id: string) => apiClient.get<ShelterRequest>(`/requests/${id}`),
+  get: (requestId: string) => apiClient.get<RequestDetail>(`/requests/${requestId}`),
 
-  create: (data: CreateRequestRequest) => apiClient.post<ShelterRequest>('/requests', data),
+  create: (params: CreateRequestParams) =>
+    apiClient.post<{ request_id: string; request_number: string; status: string; message: string }>(
+      '/requests/',
+      undefined,
+      params as unknown as Record<string, unknown>,
+    ),
 
-  update: (id: string, data: Partial<CreateRequestRequest>) =>
-    apiClient.patch<ShelterRequest>(`/requests/${id}`, data),
+  submit: (requestId: string) =>
+    apiClient.post<{ request_id: string; status: string; message: string }>(`/requests/${requestId}/submit`),
 
-  submit: (id: string) => apiClient.post<ShelterRequest>(`/requests/${id}/submit`, {}),
+  approve: (requestId: string) =>
+    apiClient.post<{ request_id: string; status: string; approved_at: string | null; message: string }>(
+      `/requests/${requestId}/approve`,
+    ),
 
-  cancel: (id: string) => apiClient.post<ShelterRequest>(`/requests/${id}/cancel`, {}),
+  cancel: (requestId: string, reason: string) =>
+    apiClient.post<{ request_id: string; status: string; message: string }>(
+      `/requests/${requestId}/cancel`,
+      undefined,
+      { reason },
+    ),
 
-  getAllocations: (id: string) => apiClient.get<Allocation[]>(`/requests/${id}/allocations`),
+  addItem: (requestId: string, params: AddRequestItemParams) =>
+    apiClient.post<{ item_id: string; message: string }>(
+      `/requests/${requestId}/items`,
+      undefined,
+      params as unknown as Record<string, unknown>,
+    ),
 
-  getItems: (id: string) => apiClient.get<ShelterRequestItem[]>(`/requests/${id}/items`),
+  updateItem: (itemId: string, quantity_requested: number) =>
+    apiClient.patch<{ item_id: string; quantity_requested: number; message: string }>(
+      `/requests/items/${itemId}`,
+      undefined,
+      { quantity_requested },
+    ),
+
+  removeItem: (itemId: string) => apiClient.delete<void>(`/requests/items/${itemId}`),
+
+  allocateItem: (itemId: string, quantity: number) =>
+    apiClient.post<{ item_id: string; quantity_allocated: number; message: string }>(
+      `/requests/items/${itemId}/allocate`,
+      undefined,
+      { quantity },
+    ),
+
+  fulfillItem: (itemId: string, quantity: number) =>
+    apiClient.post<{ item_id: string; quantity_fulfilled: number; is_fulfilled: boolean; message: string }>(
+      `/requests/items/${itemId}/fulfill`,
+      undefined,
+      { quantity },
+    ),
 };
 
 // ============================================
-// Optimization
+// Optimization (/optimization)
 // ============================================
 export const optimizationApi = {
-  createRun: (data: { organization_id: string; request_ids?: string[]; batch_ids?: string[] }) =>
-    apiClient.post<OptimizationRun>('/optimization/runs', data),
+  listRuns: (params?: { page?: number; page_size?: number }) =>
+    apiClient.get<OptimizationRunSummary[]>('/optimization/runs', params),
 
-  getRun: (id: string) => apiClient.get<OptimizationRun>(`/optimization/runs/${id}`),
+  createRun: (body: OptimizationRunRequest) =>
+    apiClient.post<OptimizationRunResponse>('/optimization/runs', body),
 
-  getResult: (id: string) => apiClient.get<OptimizationProposal>(`/optimization/runs/${id}/result`),
+  getRun: (runId: string) => apiClient.get<OptimizationRunDetail>(`/optimization/runs/${runId}`),
 
-  listRuns: (params?: { page?: number; page_size?: number; status?: string; organization_id?: string }) =>
-    apiClient.getPaginated<OptimizationRun>('/optimization/runs', params),
+  getResult: (runId: string) =>
+    apiClient.get<OptimizationRunResultResponse>(`/optimization/runs/${runId}/result`),
 };
 
 // ============================================
-// Allocation Plans
+// Allocations (/allocations)
 // ============================================
 export const allocationsApi = {
-  list: (params?: { page?: number; page_size?: number; status?: string; organization_id?: string }) =>
-    apiClient.getPaginated<AllocationPlan>('/allocation-plans', params),
+  getProposal: (proposalId: string) =>
+    apiClient.get<ProposalDetail>(`/allocations/proposals/${proposalId}`),
 
-  get: (id: string) => apiClient.get<AllocationPlan>(`/allocation-plans/${id}`),
+  approveProposal: (proposalId: string) =>
+    apiClient.post<{ allocation_id: string; proposal_id: string; status: string; message: string }>(
+      `/allocations/proposals/${proposalId}/approve`,
+    ),
 
-  approve: (id: string, data: ApproveAllocationRequest) =>
-    apiClient.post<AllocationPlan>(`/allocation-plans/${id}/approve`, data),
+  rejectProposal: (proposalId: string, reason: string) =>
+    apiClient.post<{ proposal_id: string; status: string; message: string }>(
+      `/allocations/proposals/${proposalId}/reject`,
+      { reason },
+    ),
 
-  reject: (id: string, data: RejectAllocationRequest) =>
-    apiClient.post<AllocationPlan>(`/allocation-plans/${id}/reject`, data),
+  list: (params?: { page?: number; page_size?: number; status?: string }) =>
+    apiClient.get<BackendPaginatedResponse<AllocationListItem>>('/allocations/allocations', params),
 
-  getAllocations: (planId: string) => apiClient.get<Allocation[]>(`/allocation-plans/${planId}/allocations`),
+  get: (allocationId: string) =>
+    apiClient.get<AllocationDetail>(`/allocations/allocations/${allocationId}`),
+
+  approve: (allocationId: string) =>
+    apiClient.post<{ allocation_id: string; status: string; approved_at: string | null; message: string }>(
+      `/allocations/allocations/${allocationId}/approve`,
+    ),
+
+  reject: (allocationId: string, reason: string) =>
+    apiClient.post<{ allocation_id: string; status: string; message: string }>(
+      `/allocations/allocations/${allocationId}/reject`,
+      { reason },
+    ),
+
+  reserve: (allocationId: string) =>
+    apiClient.post<{
+      allocation_id: string;
+      status: string;
+      reserved_at: string | null;
+      expires_at: string | null;
+      message: string;
+    }>(`/allocations/allocations/${allocationId}/reserve`),
+
+  fulfill: (allocationId: string, quantity: number) =>
+    apiClient.post<{
+      allocation_id: string;
+      status: string;
+      quantity_fulfilled: number;
+      quantity_remaining: number;
+      fulfilled_at: string | null;
+    }>(`/allocations/allocations/${allocationId}/fulfill`, undefined, { quantity }),
+
+  cancel: (allocationId: string, reason: string) =>
+    apiClient.post<{
+      allocation_id: string;
+      status: string;
+      cancelled_at: string | null;
+      cancellation_reason: string | null;
+    }>(`/allocations/allocations/${allocationId}/cancel`, { reason }),
+
+  revalidate: (allocationId: string) =>
+    apiClient.post<{ allocation_id: string; valid?: boolean; issues?: string[]; [key: string]: unknown }>(
+      `/allocations/allocations/${allocationId}/revalidate`,
+    ),
+
+  history: (allocationId: string) =>
+    apiClient.get<{ allocation_id: string; current_status: string; history: StatusHistoryEntry[] }>(
+      `/allocations/allocations/${allocationId}/history`,
+    ),
+
+  expireReservations: () =>
+    apiClient.post<{ expired_count: number; message: string }>('/allocations/admin/expire-reservations'),
+
+  markStaleProposals: () =>
+    apiClient.post<{ stale_count: number; message: string }>('/allocations/admin/mark-stale-proposals'),
 };
 
 // ============================================
-// Delivery / Volunteer Tasks
+// Deliveries (/deliveries)
 // ============================================
-export const deliveryApi = {
-  listTasks: (params?: {
+export const deliveriesApi = {
+  list: (params?: {
     page?: number;
     page_size?: number;
     status?: string;
     volunteer_id?: string;
-    organization_id?: string;
-  }) => apiClient.getPaginated<DeliveryTask>('/delivery/tasks', params),
+    allocation_id?: string;
+  }) => apiClient.get<BackendPaginatedResponse<DeliveryTaskListItem>>('/deliveries/', params),
 
-  getTask: (id: string) => apiClient.get<DeliveryTask>(`/delivery/tasks/${id}`),
+  get: (taskId: string) => apiClient.get<DeliveryTaskDetail>(`/deliveries/${taskId}`),
 
-  getTaskEvents: (id: string) => apiClient.get<DeliveryEvent[]>(`/deliveries/${id}/history`),
+  create: (body: CreateDeliveryTaskRequest) =>
+    apiClient.post<{ task_id: string; status: string; message: string }>('/deliveries/', body),
 
-  // Volunteer actions
-  accept: (id: string, data: AcceptTaskRequest) => apiClient.post<DeliveryTask>(`/delivery/tasks/${id}/accept`, data),
+  assign: (taskId: string, volunteer_id: string) =>
+    apiClient.post<{ task_id: string; status: string; assigned_volunteer_id: string; message: string }>(
+      `/deliveries/${taskId}/assign`,
+      { volunteer_id },
+    ),
 
-  pickup: (id: string, data: PickupTaskRequest) => apiClient.post<DeliveryTask>(`/delivery/tasks/${id}/pickup`, data),
+  acceptReject: (taskId: string, accept: boolean, reason?: string) =>
+    apiClient.post<{ task_id: string; status: string; message: string }>(
+      `/deliveries/${taskId}/accept-reject`,
+      { accept, reason: reason || null },
+    ),
 
-  complete: (id: string, data: CompleteTaskRequest) => apiClient.post<DeliveryTask>(`/delivery/tasks/${id}/complete`, data),
+  pickup: (taskId: string, quantity: number) =>
+    apiClient.post<{ task_id: string; status: string; quantity_picked_up: number; message: string }>(
+      `/deliveries/${taskId}/pickup`,
+      { quantity },
+    ),
 
-  fail: (id: string, data: FailTaskRequest) => apiClient.post<DeliveryTask>(`/delivery/tasks/${id}/fail`, data),
+  deliver: (taskId: string, quantity: number) =>
+    apiClient.post<{ task_id: string; status: string; quantity_delivered: number; message: string }>(
+      `/deliveries/${taskId}/deliver`,
+      { quantity },
+    ),
+
+  fail: (taskId: string, reason: string, quantity_failed: number) =>
+    apiClient.post<{ task_id: string; status: string; quantity_failed: number; message: string }>(
+      `/deliveries/${taskId}/fail`,
+      { reason, quantity_failed },
+    ),
+
+  discrepancy: (taskId: string, reason: string, quantity: number) =>
+    apiClient.post<{ task_id: string; status: string; discrepancy_quantity: number; message: string }>(
+      `/deliveries/${taskId}/discrepancy`,
+      { reason, quantity },
+    ),
+
+  initiateReturn: (taskId: string, quantity: number, reason: string) =>
+    apiClient.post<{ task_id: string; status: string; message: string }>(
+      `/deliveries/${taskId}/return`,
+      { quantity, reason },
+    ),
+
+  confirmReturn: (taskId: string, quantity: number, condition: 'good' | 'damaged' | 'expired') =>
+    apiClient.post<{ task_id: string; status: string; quantity_returned: number; message: string }>(
+      `/deliveries/${taskId}/return/confirm`,
+      { quantity, condition },
+    ),
+
+  reassign: (taskId: string, volunteer_id: string, reason: string) =>
+    apiClient.post<{ task_id: string; status: string; assigned_volunteer_id: string; message: string }>(
+      `/deliveries/${taskId}/reassign`,
+      { volunteer_id, reason },
+    ),
+
+  cancel: (taskId: string, reason: string) =>
+    apiClient.post<{ task_id: string; status: string; message: string }>(
+      `/deliveries/${taskId}/cancel`,
+      { reason },
+    ),
+
+  history: (taskId: string) =>
+    apiClient.get<{ task_id: string; current_status: string; history: StatusHistoryEntry[] }>(
+      `/deliveries/${taskId}/history`,
+    ),
 };
 
 // ============================================
-// Files
+// Volunteers (/volunteers)
 // ============================================
-export const filesApi = {
-  getDownloadUrl: (fileId: string) => apiClient.get<DownloadUrlResponse>(`/storage/${fileId}/download-url`),
+export const volunteersApi = {
+  list: (params?: {
+    page?: number;
+    page_size?: number;
+    status?: string;
+    is_available?: boolean;
+    service_area?: string;
+  }) => apiClient.get<BackendPaginatedResponse<VolunteerListItem>>('/volunteers/', params),
+
+  get: (volunteerId: string) => apiClient.get<VolunteerDetail>(`/volunteers/${volunteerId}`),
+
+  create: (body: CreateVolunteerRequest) =>
+    apiClient.post<{ volunteer_id: string; status: string; message: string }>('/volunteers/', body),
+
+  update: (volunteerId: string, body: UpdateVolunteerRequest) =>
+    apiClient.patch<{ volunteer_id: string; message: string }>(`/volunteers/${volunteerId}`, body),
+
+  activate: (volunteerId: string) =>
+    apiClient.post<{ volunteer_id: string; status: string; message: string }>(
+      `/volunteers/${volunteerId}/activate`,
+      {},
+    ),
+
+  deactivate: (volunteerId: string, reason: string) =>
+    apiClient.post<{ volunteer_id: string; status: string; message: string }>(
+      `/volunteers/${volunteerId}/deactivate`,
+      { reason },
+    ),
+
+  suspend: (volunteerId: string, reason: string) =>
+    apiClient.post<{ volunteer_id: string; status: string; message: string }>(
+      `/volunteers/${volunteerId}/suspend`,
+      { reason },
+    ),
+
+  setAvailability: (volunteerId: string, is_available: boolean, notes?: string) =>
+    apiClient.post<{ volunteer_id: string; is_available: boolean; message: string }>(
+      `/volunteers/${volunteerId}/availability`,
+      undefined,
+      { is_available, notes },
+    ),
+
+  checkEligibility: (
+    volunteerId: string,
+    params?: {
+      task_quantity?: number;
+      required_skills?: string;
+      required_certifications?: string;
+      delivery_distance_km?: number;
+    },
+  ) =>
+    apiClient.get<{ eligible: boolean; reasons?: string[]; [key: string]: unknown }>(
+      `/volunteers/${volunteerId}/eligibility`,
+      params,
+    ),
+
+  findEligible: (params?: {
+    task_quantity?: number;
+    required_skills?: string;
+    required_certifications?: string;
+    delivery_distance_km?: number;
+    limit?: number;
+  }) =>
+    apiClient.get<{ eligible_volunteers: Array<Record<string, unknown>>; count: number }>(
+      '/volunteers/eligible',
+      params,
+    ),
 };
 
 // ============================================
-// Analytics
+// Storage (/storage)
 // ============================================
-export const analyticsApi = {
-  getOverview: (params?: { organization_id?: string }) =>
-    apiClient.get<AnalyticsOverview>('/analytics/overview', { params }),
+export const storageApi = {
+  list: (params?: { page?: number; page_size?: number; status?: string; file_type?: string }) =>
+    apiClient.get<BackendPaginatedResponse<StoredFileListItem>>('/storage/', params),
 
-  getInventory: (params?: { organization_id?: string }) =>
-    apiClient.get<InventoryAnalytics>('/analytics/inventory', { params }),
+  get: (fileId: string) => apiClient.get<StoredFileDetail>(`/storage/${fileId}`),
 
-  getRequests: (params?: { organization_id?: string }) =>
-    apiClient.get<RequestAnalytics>('/analytics/requests', { params }),
+  createUploadUrl: (params: { filename: string; content_type: string; file_size: number }) =>
+    apiClient.post<UploadUrlResponse>('/storage/upload-url', undefined, params),
 
-  getAllocations: (params?: { organization_id?: string }) =>
-    apiClient.get<AllocationAnalytics>('/analytics/allocations', { params }),
+  confirmUpload: (fileId: string, checksum?: string) =>
+    apiClient.post<{ file_id: string; status: string; message: string }>(
+      `/storage/${fileId}/confirm`,
+      undefined,
+      checksum ? { checksum } : undefined,
+    ),
 
-  getDeliveries: (params?: { organization_id?: string }) =>
-    apiClient.get<DeliveryAnalytics>('/analytics/deliveries', { params }),
+  getDownloadUrl: (fileId: string, expiration = 3600) =>
+    apiClient.get<DownloadUrlResponse>(`/storage/${fileId}/download-url`, { expiration }),
 
-  getAuditLogs: (filters?: AuditFilters) =>
-    apiClient.getPaginated<AuditLog>('/analytics/audit', filters as Record<string, unknown>),
+  delete: (fileId: string, permanent = false) =>
+    apiClient.delete<{ file_id: string; status: string; message: string }>(`/storage/${fileId}`, {
+      permanent,
+    }),
 };

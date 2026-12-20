@@ -1,162 +1,115 @@
-// Toast notification system
-
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { X, CheckCircle, AlertCircle, AlertTriangle, Info } from 'lucide-react';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
 
-export type ToastType = 'success' | 'error' | 'warning' | 'info';
+export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
-export interface Toast {
+export interface ToastItem {
   id: string;
-  type: ToastType;
+  variant: ToastVariant;
   title: string;
   message?: string;
-  duration?: number;
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
 }
 
 interface ToastContextValue {
-  toasts: Toast[];
-  addToast: (toast: Omit<Toast, 'id'>) => string;
-  removeToast: (id: string) => void;
+  push: (variant: ToastVariant, title: string, message?: string) => void;
+  success: (title: string, message?: string) => void;
+  error: (title: string, message?: string) => void;
+  warning: (title: string, message?: string) => void;
+  info: (title: string, message?: string) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [items, setItems] = useState<ToastItem[]>([]);
 
-  const addToast = useCallback((toast: Omit<Toast, 'id'>) => {
-    const id = Math.random().toString(36).slice(2, 9);
-    const newToast = { ...toast, id };
-    setToasts((prev) => [...prev, newToast]);
-
-    // Auto-remove after duration
-    const duration = toast.duration ?? 5000;
-    if (duration > 0) {
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, duration);
-    }
-
-    return id;
+  const remove = useCallback((id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
+  const push = useCallback(
+    (variant: ToastVariant, title: string, message?: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      setItems((prev) => [...prev, { id, variant, title, message }]);
+      window.setTimeout(() => remove(id), 5000);
+    },
+    [remove],
+  );
+
+  const value: ToastContextValue = {
+    push,
+    success: (title, message) => push('success', title, message),
+    error: (title, message) => push('error', title, message),
+    warning: (title, message) => push('warning', title, message),
+    info: (title, message) => push('info', title, message),
+  };
 
   return (
-    <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
+    <ToastContext.Provider value={value}>
       {children}
-      <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <div
+        className="fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2 pointer-events-none"
+        aria-live="polite"
+      >
+        {items.map((item) => {
+          const styles = {
+            success: 'border-success-600/25 bg-white text-ink',
+            error: 'border-danger-600/30 bg-white text-ink',
+            warning: 'border-warning-600/30 bg-white text-ink',
+            info: 'border-primary-600/30 bg-white text-ink',
+          }[item.variant];
+
+          const Icon = {
+            success: CheckCircle2,
+            error: AlertCircle,
+            warning: AlertTriangle,
+            info: Info,
+          }[item.variant];
+
+          const iconColor = {
+            success: 'text-success-600',
+            error: 'text-danger-600',
+            warning: 'text-warning-600',
+            info: 'text-primary-700',
+          }[item.variant];
+
+          return (
+            <div
+              key={item.id}
+              role="alert"
+              className={cn(
+                'pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 shadow-lg transition-all duration-150',
+                styles,
+              )}
+            >
+              <Icon className={cn('h-4 w-4 mt-0.5 shrink-0', iconColor)} />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium leading-5">{item.title}</p>
+                {item.message && (
+                  <p className="mt-0.5 text-xs text-ink-muted leading-4">{item.message}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => remove(item.id)}
+                className="rounded p-0.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                aria-label="Dismiss notification"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </ToastContext.Provider>
   );
 }
 
-export function useToast() {
-  const context = useContext(ToastContext);
-  if (!context) {
-    throw new Error('useToast must be used within a ToastProvider');
+export function useToast(): ToastContextValue {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    throw new Error('useToast must be used within ToastProvider');
   }
-  return context;
-}
-
-function ToastContainer({ toasts, onRemove }: { toasts: Toast[]; onRemove: (id: string) => void }) {
-  const icons = {
-    success: CheckCircle,
-    error: AlertCircle,
-    warning: AlertTriangle,
-    info: Info,
-  };
-
-  const iconColors = {
-    success: 'text-success-500',
-    error: 'text-danger-500',
-    warning: 'text-warning-500',
-    info: 'text-primary-500',
-  };
-
-  const bgColors = {
-    success: 'bg-success-50 border-success-200',
-    error: 'bg-danger-50 border-danger-200',
-    warning: 'bg-warning-50 border-warning-200',
-    info: 'bg-primary-50 border-primary-200',
-  };
-
-  // Helper to render the correct icon component
-  const getIcon = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return <CheckCircle className="h-5 w-5" />;
-      case 'error':
-        return <AlertCircle className="h-5 w-5" />;
-      case 'warning':
-        return <AlertTriangle className="h-5 w-5" />;
-      case 'info':
-        return <Info className="h-5 w-5" />;
-    }
-  };
-
-  return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-      {toasts.map((toast) => (
-        <div
-          key={toast.id}
-          className={cn(
-            'toast pointer-events-auto animate-slide-in border',
-            bgColors[toast.type]
-          )}
-          role="alert"
-          aria-live="polite"
-        >
-          <div className="flex items-start gap-3">
-            <div className={cn('flex-shrink-0 mt-0.5', iconColors[toast.type])}>
-              {getIcon(toast.type)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-neutral-900">{toast.title}</p>
-              {toast.message && (
-                <p className="text-sm text-neutral-600 mt-0.5">{toast.message}</p>
-              )}
-              {toast.action && (
-                <button
-                  onClick={toast.action.onClick}
-                  className="mt-2 text-sm font-medium text-primary-600 hover:underline"
-                >
-                  {toast.action.label}
-                </button>
-              )}
-            </div>
-            <button
-              onClick={() => onRemove(toast.id)}
-              className="flex-shrink-0 text-neutral-400 hover:text-neutral-600"
-              aria-label="Dismiss"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Convenience hooks
-export function useToastHelpers() {
-  const { addToast } = useToast();
-
-  return {
-    success: (title: string, message?: string, options?: Partial<Toast>) =>
-      addToast({ type: 'success', title, message, ...options }),
-    error: (title: string, message?: string, options?: Partial<Toast>) =>
-      addToast({ type: 'error', title, message, ...options }),
-    warning: (title: string, message?: string, options?: Partial<Toast>) =>
-      addToast({ type: 'warning', title, message, ...options }),
-    info: (title: string, message?: string, options?: Partial<Toast>) =>
-      addToast({ type: 'info', title, message, ...options }),
-  };
+  return ctx;
 }

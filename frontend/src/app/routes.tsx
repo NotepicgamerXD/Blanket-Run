@@ -1,321 +1,228 @@
-// Application routes configuration
-
-import React, { Suspense } from 'react';
+import { lazy } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { Providers } from './providers';
-import { MainLayout, AuthLayout } from '@/layouts';
-import { LoginPage, CallbackPage } from '@/features/auth';
-import { useRequireAuth, useRequireRole } from '@/features/auth/hooks/useAuth';
-import { Spinner, PlaceholderPage } from '@/shared/components';
+import { MainLayout } from '@/layouts/MainLayout';
+import { LoginPage } from '@/features/auth/pages/LoginPage';
+import { CallbackPage } from '@/features/auth/pages/CallbackPage';
+import { LazyBoundary, RequireSession } from './RouteGuards';
 
-// Helper for code-splitting lazy imports
-function lazyImport(modulePath: string, exportName: string) {
-  return React.lazy(() =>
-    import(modulePath).then((mod) => ({ default: mod[exportName] }))
-  );
-}
-
-// Lazy-loaded route components for code splitting
-const DonorDashboard = lazyImport('@/features/donor/pages/DonorDashboard', 'DonorDashboard');
-const CreateDonationPage = lazyImport('@/features/donor/pages/CreateDonationPage', 'CreateDonationPage');
-const DonationDetailPage = lazyImport('@/features/donor/pages/DonationDetailPage', 'DonationDetailPage');
-
-const CollectionCentreDashboard = lazyImport('@/features/collection-centre/pages/CollectionCentreDashboard', 'CollectionCentreDashboard');
-const DonationReceiptsPage = lazyImport('@/features/collection-centre/pages/DonationReceiptsPage', 'DonationReceiptsPage');
-const VerificationPage = lazyImport('@/features/collection-centre/pages/VerificationPage', 'VerificationPage');
-const InventoryDashboardPage = lazyImport('@/features/collection-centre/pages/InventoryDashboardPage', 'InventoryDashboardPage');
-const InventoryBatchDetailPage = lazyImport('@/features/collection-centre/pages/InventoryBatchDetailPage', 'InventoryBatchDetailPage');
-const VerificationHistoryPage = lazyImport('@/features/collection-centre/pages/VerificationHistoryPage', 'VerificationHistoryPage');
-
-const ShelterDashboard = lazyImport('@/features/shelter/pages/ShelterDashboard', 'ShelterDashboard');
-const ShelterRequestsPage = lazyImport('@/features/shelter/pages/ShelterRequestsPage', 'ShelterRequestsPage');
-const CreateRequestPage = lazyImport('@/features/shelter/pages/CreateRequestPage', 'CreateRequestPage');
-const RequestDetailPage = lazyImport('@/features/shelter/pages/RequestDetailPage', 'RequestDetailPage');
-const AllocationHistoryPage = lazyImport('@/features/shelter/pages/AllocationHistoryPage', 'AllocationHistoryPage');
-
-const AllocationRunsPage = lazyImport('@/features/allocation/pages/AllocationRunsPage', 'AllocationRunsPage');
-const AllocationRunDetailPage = lazyImport('@/features/allocation/pages/AllocationRunDetailPage', 'AllocationRunDetailPage');
-const AllocationPlanDetailPage = lazyImport('@/features/allocation/pages/AllocationPlanDetailPage', 'AllocationPlanDetailPage');
-
-const VolunteerDashboard = lazyImport('@/features/volunteer/pages/VolunteerDashboard', 'VolunteerDashboard');
-const VolunteerTasksPage = lazyImport('@/features/volunteer/pages/VolunteerTasksPage', 'VolunteerTasksPage');
-const VolunteerTaskDetailPage = lazyImport('@/features/volunteer/pages/VolunteerTaskDetailPage', 'VolunteerTaskDetailPage');
-const VolunteerHistoryPage = lazyImport('@/features/volunteer/pages/VolunteerHistoryPage', 'VolunteerHistoryPage');
-
-const AdminDashboard = lazyImport('@/features/admin/pages/AdminDashboard', 'AdminDashboard');
-const OrganizationManagementPage = lazyImport('@/features/admin/pages/OrganizationManagementPage', 'OrganizationManagementPage');
-const MembersManagementPage = lazyImport('@/features/admin/pages/MembersManagementPage', 'MembersManagementPage');
-const LocationsManagementPage = lazyImport('@/features/admin/pages/LocationsManagementPage', 'LocationsManagementPage');
-const AnalyticsPage = lazyImport('@/features/admin/pages/AnalyticsPage', 'AnalyticsPage');
-const AuditLogsPage = lazyImport('@/features/admin/pages/AuditLogsPage', 'AuditLogsPage');
-
-// Loading fallback for lazy components
-const LoadingFallback = () => (
-  <div className="min-h-screen flex items-center justify-center">
-    <div className="text-center">
-      <Spinner size="lg" />
-      <p className="text-neutral-500 mt-4">Loading...</p>
-    </div>
-  </div>
+const OperationsPage = lazy(() =>
+  import('@/features/operations/OperationsPage').then((m) => ({ default: m.OperationsPage })),
+);
+const DonationsPage = lazy(() =>
+  import('@/features/donations/DonationsPage').then((m) => ({ default: m.DonationsPage })),
+);
+const DonationDetailPage = lazy(() =>
+  import('@/features/donations/DonationDetailPage').then((m) => ({
+    default: m.DonationDetailPage,
+  })),
+);
+const InventoryPage = lazy(() =>
+  import('@/features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })),
+);
+const BatchDetailPage = lazy(() =>
+  import('@/features/inventory/BatchDetailPage').then((m) => ({ default: m.BatchDetailPage })),
+);
+const RequestsPage = lazy(() =>
+  import('@/features/requests/RequestsPage').then((m) => ({ default: m.RequestsPage })),
+);
+const RequestDetailPage = lazy(() =>
+  import('@/features/requests/RequestDetailPage').then((m) => ({ default: m.RequestDetailPage })),
+);
+const OptimizationPage = lazy(() =>
+  import('@/features/optimization/OptimizationPage').then((m) => ({
+    default: m.OptimizationPage,
+  })),
+);
+const OptimizationRunDetailPage = lazy(() =>
+  import('@/features/optimization/OptimizationRunDetailPage').then((m) => ({
+    default: m.OptimizationRunDetailPage,
+  })),
+);
+const AllocationsPage = lazy(() =>
+  import('@/features/allocations/AllocationsPage').then((m) => ({ default: m.AllocationsPage })),
+);
+const AllocationDetailPage = lazy(() =>
+  import('@/features/allocations/AllocationDetailPage').then((m) => ({
+    default: m.AllocationDetailPage,
+  })),
+);
+const DeliveriesPage = lazy(() =>
+  import('@/features/deliveries/DeliveriesPage').then((m) => ({ default: m.DeliveriesPage })),
+);
+const DeliveryDetailPage = lazy(() =>
+  import('@/features/deliveries/DeliveryDetailPage').then((m) => ({
+    default: m.DeliveryDetailPage,
+  })),
+);
+const VolunteersPage = lazy(() =>
+  import('@/features/volunteers/VolunteersPage').then((m) => ({ default: m.VolunteersPage })),
+);
+const VolunteerDetailPage = lazy(() =>
+  import('@/features/volunteers/VolunteerDetailPage').then((m) => ({
+    default: m.VolunteerDetailPage,
+  })),
+);
+const StoragePage = lazy(() =>
+  import('@/features/storage/StoragePage').then((m) => ({ default: m.StoragePage })),
+);
+const AnalyticsPage = lazy(() =>
+  import('@/features/analytics/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 );
 
-// Route wrapper components
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useRequireAuth();
-
-  if (isLoading) {
-    return <LoadingFallback />;
-  }
-
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return <>{children}</>;
-}
-
-function RoleRoute({ allowedRoles, element }: { allowedRoles: string[]; element: React.ReactNode }) {
-  const { isAuthenticated, isLoading, hasAccess } = useRequireRole(allowedRoles);
-
-  if (isLoading) {
-    return <LoadingFallback />;
-  }
-
-  if (!isAuthenticated || !hasAccess) {
-    return <Navigate to="/" replace />;
-  }
-
-  return element;
-}
-
-function withSuspense(Component: React.ComponentType<any>) {
-  return function WithSuspense(props: any) {
-    return (
-      <Suspense fallback={<LoadingFallback />}>
-        <Component {...props} />
-      </Suspense>
-    );
-  };
-}
-
-// Create router
 export const router = createBrowserRouter([
   {
-    element: <Providers><AuthLayout /></Providers>,
-    children: [
-      {
-        path: '/login',
-        element: <LoginPage />,
-      },
-      {
-        path: '/auth/callback',
-        element: <CallbackPage />,
-      },
-    ],
+    path: '/login',
+    element: <LoginPage />,
   },
   {
-    element: <Providers><ProtectedRoute><MainLayout /></ProtectedRoute></Providers>,
+    path: '/auth/callback',
+    element: <CallbackPage />,
+  },
+  {
+    path: '/',
+    element: (
+      <RequireSession>
+        <MainLayout />
+      </RequireSession>
+    ),
     children: [
       {
-        path: '/',
-        element: <Navigate to="/dashboard" replace />,
-      },
-      {
-        path: '/dashboard',
-        element: <Navigate to="/dashboard" replace />,
-      },
-
-      // Donor routes
-      {
-        path: '/donor',
+        index: true,
         element: (
-          <RoleRoute allowedRoles={['donor']} element={<withSuspense(DonorDashboard) />} />
+          <LazyBoundary>
+            <OperationsPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/donor/donations',
+        path: 'donations',
         element: (
-          <RoleRoute allowedRoles={['donor']} element={<PlaceholderPage title="My Donations" description="View and manage your donations" />} />
+          <LazyBoundary>
+            <DonationsPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/donor/create',
+        path: 'donations/:id',
         element: (
-          <RoleRoute allowedRoles={['donor']} element={<withSuspense(CreateDonationPage) />} />
+          <LazyBoundary>
+            <DonationDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/donor/donations/:id',
+        path: 'inventory',
         element: (
-          <RoleRoute allowedRoles={['donor']} element={<withSuspense(DonationDetailPage) />} />
-        ),
-      },
-
-      // Collection Centre routes
-      {
-        path: '/collection-centre',
-        element: (
-          <RoleRoute allowedRoles={['collection_centre_operator']} element={<withSuspense(CollectionCentreDashboard) />} />
+          <LazyBoundary>
+            <InventoryPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/collection-centre/receipts',
+        path: 'inventory/:id',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator']} element={<withSuspense(DonationReceiptsPage) />} />
+          <LazyBoundary>
+            <BatchDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/collection-centre/verification/:donationId',
+        path: 'requests',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator']} element={<withSuspense(VerificationPage) />} />
+          <LazyBoundary>
+            <RequestsPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/collection-centre/inventory',
+        path: 'requests/:id',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator', 'org_admin', 'platform_admin']} element={<withSuspense(InventoryDashboardPage) />} />
+          <LazyBoundary>
+            <RequestDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/collection-centre/inventory/:batchId',
+        path: 'optimization',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator', 'org_admin', 'platform_admin']} element={<withSuspense(InventoryBatchDetailPage) />} />
+          <LazyBoundary>
+            <OptimizationPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/collection-centre/history',
+        path: 'optimization/:runId',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator']} element={<withSuspense(VerificationHistoryPage) />} />
-        ),
-      },
-
-      // Shelter/NGO routes
-      {
-        path: '/shelter',
-        element: (
-          <RoleRoute allowedRoles={['shelter_coordinator']} element={<withSuspense(ShelterDashboard) />} />
+          <LazyBoundary>
+            <OptimizationRunDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/shelter/requests',
+        path: 'allocations',
         element: (
-          <RoleRoute allowedRoles={['shelter_coordinator']} element={<withSuspense(ShelterRequestsPage) />} />
+          <LazyBoundary>
+            <AllocationsPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/shelter/create-request',
+        path: 'allocations/:id',
         element: (
-          <RoleRoute allowedRoles={['shelter_coordinator']} element={<withSuspense(CreateRequestPage) />} />
+          <LazyBoundary>
+            <AllocationDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/shelter/requests/:id',
+        path: 'deliveries',
         element: (
-          <RoleRoute allowedRoles={['shelter_coordinator']} element={<withSuspense(RequestDetailPage) />} />
+          <LazyBoundary>
+            <DeliveriesPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/shelter/allocations',
+        path: 'deliveries/:id',
         element: (
-          <RoleRoute allowedRoles={['shelter_coordinator']} element={<withSuspense(AllocationHistoryPage) />} />
-        ),
-      },
-
-      // Allocation routes
-      {
-        path: '/allocations/runs',
-        element: (
-          <RoleRoute allowedRoles={['collection_centre_operator', 'shelter_coordinator', 'org_admin', 'platform_admin']} element={<withSuspense(AllocationRunsPage) />} />
+          <LazyBoundary>
+            <DeliveryDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/allocations/runs/:runId',
+        path: 'volunteers',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator', 'shelter_coordinator', 'org_admin', 'platform_admin']} element={<withSuspense(AllocationRunDetailPage) />} />
+          <LazyBoundary>
+            <VolunteersPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/allocations/plans/:planId',
+        path: 'volunteers/:id',
         element: (
-          <RoleRoute allowedRoles={['collection_centre_operator', 'shelter_coordinator', 'org_admin', 'platform_admin']} element={<withSuspense(AllocationPlanDetailPage) />} />
-        ),
-      },
-
-      // Volunteer routes
-      {
-        path: '/volunteer',
-        element: (
-          <RoleRoute allowedRoles={['volunteer']} element={<withSuspense(VolunteerDashboard) />} />
+          <LazyBoundary>
+            <VolunteerDetailPage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/volunteer/tasks',
+        path: 'storage',
         element: (
-          <RoleRoute allowedRoles={['volunteer']} element={<withSuspense(VolunteerTasksPage) />} />
+          <LazyBoundary>
+            <StoragePage />
+          </LazyBoundary>
         ),
       },
       {
-        path: '/volunteer/tasks/:taskId',
+        path: 'analytics',
         element: (
-          <RoleRoute allowedRoles={['volunteer']} element={<withSuspense(VolunteerTaskDetailPage) />} />
+          <LazyBoundary>
+            <AnalyticsPage />
+          </LazyBoundary>
         ),
       },
-      {
-        path: '/volunteer/history',
-        element: (
-          <RoleRoute allowedRoles={['volunteer']} element={<withSuspense(VolunteerHistoryPage) />} />
-        ),
-      },
-
-      // Admin routes
-      {
-        path: '/admin',
-        element: (
-          <RoleRoute allowedRoles={['org_admin', 'platform_admin']} element={<withSuspense(AdminDashboard) />} />
-        ),
-      },
-      {
-        path: '/admin/organization',
-        element: (
-          <RoleRoute allowedRoles={['org_admin']} element={<withSuspense(OrganizationManagementPage) />} />
-        ),
-      },
-      {
-        path: '/admin/organizations',
-        element: (
-          <RoleRoute allowedRoles={['platform_admin']} element={<withSuspense(OrganizationManagementPage) />} />
-        ),
-      },
-      {
-        path: '/admin/members',
-        element: (
-          <RoleRoute allowedRoles={['org_admin', 'platform_admin']} element={<withSuspense(MembersManagementPage) />} />
-        ),
-      },
-      {
-        path: '/admin/locations',
-        element: (
-          <RoleRoute allowedRoles={['org_admin', 'platform_admin']} element={<withSuspense(LocationsManagementPage) />} />
-        ),
-      },
-      {
-        path: '/admin/analytics',
-        element: (
-          <RoleRoute allowedRoles={['org_admin', 'platform_admin']} element={<withSuspense(AnalyticsPage) />} />
-        ),
-      },
-      {
-        path: '/admin/audit',
-        element: (
-          <RoleRoute allowedRoles={['platform_admin']} element={<withSuspense(AuditLogsPage) />} />
-        ),
-      },
-
-      // 404 catch-all
-      {
-        path: '*',
-        element: <PlaceholderPage title="Page Not Found" description="The page you are looking for does not exist" />,
-      },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ]);

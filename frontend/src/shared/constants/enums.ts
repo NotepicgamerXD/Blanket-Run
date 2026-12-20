@@ -1,234 +1,195 @@
-// Enums matching backend API specifications
+// Canonical enums matching backend/app models exactly
 
-export enum UserRole {
-  DONOR = 'donor',
-  COLLECTION_CENTRE_OPERATOR = 'collection_centre_operator',
-  SHELTER_COORDINATOR = 'shelter_coordinator',
-  VOLUNTEER = 'volunteer',
-  ORG_ADMIN = 'org_admin',
-  PLATFORM_ADMIN = 'platform_admin',
-}
+export const MembershipRole = {
+  OWNER: 'owner',
+  ADMIN: 'admin',
+  MANAGER: 'manager',
+  VOLUNTEER: 'volunteer',
+  VIEWER: 'viewer',
+} as const;
+export type MembershipRole = (typeof MembershipRole)[keyof typeof MembershipRole];
 
-export enum DonationStatus {
-  DRAFT = 'DRAFT',
-  SUBMITTED = 'SUBMITTED',
-  COLLECTION_PENDING = 'COLLECTION_PENDING',
-  RECEIVED = 'RECEIVED',
-  PARTIALLY_VERIFIED = 'PARTIALLY_VERIFIED',
-  VERIFIED = 'VERIFIED',
-  REJECTED = 'REJECTED',
-  CANCELLED = 'CANCELLED',
-}
+export const OrganizationStatus = {
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  SUSPENDED: 'suspended',
+  ARCHIVED: 'archived',
+} as const;
+export type OrganizationStatus = (typeof OrganizationStatus)[keyof typeof OrganizationStatus];
 
-export enum InventoryStatus {
-  AVAILABLE = 'AVAILABLE',
-  PARTIALLY_RESERVED = 'PARTIALLY_RESERVED',
-  RESERVED = 'RESERVED',
-  IN_TRANSIT = 'IN_TRANSIT',
-  DAMAGED = 'DAMAGED',
-  QUARANTINED = 'QUARANTINED',
-  EXPIRED = 'EXPIRED',
-  DEPLETED = 'DEPLETED',
-}
+export const ItemCategory = {
+  BLANKETS: 'blankets',
+  FOOD: 'food',
+  WATER: 'water',
+  MEDICAL: 'medical',
+  CLOTHING: 'clothing',
+  HYGIENE: 'hygiene',
+  SHELTER: 'shelter',
+  TOOLS: 'tools',
+  OTHER: 'other',
+} as const;
+export type ItemCategory = (typeof ItemCategory)[keyof typeof ItemCategory];
 
-export enum RequestStatus {
-  DRAFT = 'DRAFT',
-  SUBMITTED = 'SUBMITTED',
-  UNDER_REVIEW = 'UNDER_REVIEW',
-  APPROVED = 'APPROVED',
-  PARTIALLY_ALLOCATED = 'PARTIALLY_ALLOCATED',
-  FULLY_ALLOCATED = 'FULLY_ALLOCATED',
-  PARTIALLY_FULFILLED = 'PARTIALLY_FULFILLED',
-  FULFILLED = 'FULFILLED',
-  REJECTED = 'REJECTED',
-  CANCELLED = 'CANCELLED',
-}
+export const UnitOfMeasure = {
+  EACH: 'each',
+  CASE: 'case',
+  PALLET: 'pallet',
+  KILOGRAM: 'kg',
+  GRAM: 'g',
+  LITER: 'l',
+  MILLILITER: 'ml',
+  METER: 'm',
+  SQUARE_METER: 'm2',
+} as const;
+export type UnitOfMeasure = (typeof UnitOfMeasure)[keyof typeof UnitOfMeasure];
 
-export enum AllocationStatus {
-  PROPOSED = 'PROPOSED',
-  APPROVED = 'APPROVED',
-  RESERVED = 'RESERVED',
-  PARTIALLY_PICKED_UP = 'PARTIALLY_PICKED_UP',
-  IN_TRANSIT = 'IN_TRANSIT',
-  PARTIALLY_DELIVERED = 'PARTIALLY_DELIVERED',
-  DELIVERED = 'DELIVERED',
-  CANCELLED = 'CANCELLED',
-  FAILED = 'FAILED',
-}
+export const DonationStatus = {
+  PENDING: 'pending',
+  SCHEDULED: 'scheduled',
+  IN_TRANSIT: 'in_transit',
+  RECEIVED: 'received',
+  VERIFIED: 'verified',
+  CANCELLED: 'cancelled',
+  REJECTED: 'rejected',
+} as const;
+export type DonationStatus = (typeof DonationStatus)[keyof typeof DonationStatus];
 
-export enum DeliveryStatus {
-  AVAILABLE = 'AVAILABLE',
-  ASSIGNED = 'ASSIGNED',
-  ACCEPTED = 'ACCEPTED',
-  PICKUP_PENDING = 'PICKUP_PENDING',
-  PICKED_UP = 'PICKED_UP',
-  IN_TRANSIT = 'IN_TRANSIT',
-  DELIVERED = 'DELIVERED',
-  FAILED = 'FAILED',
-  CANCELLED = 'CANCELLED',
-}
+export const DonationPriority = {
+  LOW: 'low',
+  NORMAL: 'normal',
+  HIGH: 'high',
+  URGENT: 'urgent',
+} as const;
+export type DonationPriority = (typeof DonationPriority)[keyof typeof DonationPriority];
 
-export enum OptimizationStatus {
-  OPTIMAL = 'OPTIMAL',
-  FEASIBLE = 'FEASIBLE',
-  INFEASIBLE = 'INFEASIBLE',
-  UNKNOWN = 'UNKNOWN',
-  INVALID = 'INVALID',
-}
+export const InventoryBatchStatus = {
+  AVAILABLE: 'available',
+  RESERVED: 'reserved',
+  IN_TRANSIT: 'in_transit',
+  DELIVERED: 'delivered',
+  EXPIRED: 'expired',
+  DAMAGED: 'damaged',
+  QUARANTINED: 'quarantined',
+  RECALLED: 'recalled',
+} as const;
+export type InventoryBatchStatus = (typeof InventoryBatchStatus)[keyof typeof InventoryBatchStatus];
 
-export enum RequestUrgency {
-  LOW = 'LOW',
-  MEDIUM = 'MEDIUM',
-  HIGH = 'HIGH',
-  CRITICAL = 'CRITICAL',
-}
+export const MovementType = {
+  RECEIVED: 'received',
+  RESERVED: 'reserved',
+  RESERVATION_RELEASED: 'reservation_released',
+  PICKUP: 'pickup',
+  DELIVERY: 'delivery',
+  PARTIAL_DELIVERY: 'partial_delivery',
+  RETURN: 'return',
+  ADJUSTMENT: 'adjustment',
+  EXPIRED: 'expired',
+  DAMAGED: 'damaged',
+  RECALLED: 'recalled',
+} as const;
+export type MovementType = (typeof MovementType)[keyof typeof MovementType];
 
-export enum ItemCondition {
-  NEW = 'NEW',
-  LIKE_NEW = 'LIKE_NEW',
-  GOOD = 'GOOD',
-  FAIR = 'FAIR',
-  POOR = 'POOR',
-  DAMAGED = 'DAMAGED',
-  EXPIRED = 'EXPIRED',
-}
+export const RequestStatus = {
+  DRAFT: 'draft',
+  SUBMITTED: 'submitted',
+  MATCHING: 'matching',
+  PROPOSAL_READY: 'proposal_ready',
+  APPROVED: 'approved',
+  PARTIALLY_FULFILLED: 'partially_fulfilled',
+  FULFILLED: 'fulfilled',
+  CANCELLED: 'cancelled',
+  EXPIRED: 'expired',
+} as const;
+export type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus];
 
-export enum VerificationAction {
-  ACCEPT = 'ACCEPT',
-  REJECT = 'REJECT',
-  QUARANTINE = 'QUARANTINE',
-}
+export const RequestPriority = {
+  LOW: 'low',
+  NORMAL: 'normal',
+  HIGH: 'high',
+  URGENT: 'urgent',
+  EMERGENCY: 'emergency',
+} as const;
+export type RequestPriority = (typeof RequestPriority)[keyof typeof RequestPriority];
 
-export enum DeliveryEventType {
-  ASSIGNED = 'ASSIGNED',
-  ACCEPTED = 'ACCEPTED',
-  PICKUP_STARTED = 'PICKUP_STARTED',
-  PICKED_UP = 'PICKED_UP',
-  IN_TRANSIT = 'IN_TRANSIT',
-  DELIVERED = 'DELIVERED',
-  FAILED = 'FAILED',
-  CANCELLED = 'CANCELLED',
-  PARTIAL_DELIVERY = 'PARTIAL_DELIVERY',
-  DISCREPANCY_REPORTED = 'DISCREPANCY_REPORTED',
-}
+export const OptimizationRunStatus = {
+  PENDING: 'pending',
+  RUNNING: 'running',
+  COMPLETED: 'completed',
+  INFEASIBLE: 'infeasible',
+  TIMEOUT: 'timeout',
+  MODEL_INVALID: 'model_invalid',
+  FAILED: 'failed',
+} as const;
+export type OptimizationRunStatus = (typeof OptimizationRunStatus)[keyof typeof OptimizationRunStatus];
 
-export enum AuditAction {
-  CREATE = 'CREATE',
-  UPDATE = 'UPDATE',
-  DELETE = 'DELETE',
-  APPROVE = 'APPROVE',
-  REJECT = 'REJECT',
-  VERIFY = 'VERIFY',
-  ALLOCATE = 'ALLOCATE',
-  RESERVE = 'RESERVE',
-  PICKUP = 'PICKUP',
-  DELIVER = 'DELIVER',
-  FAIL = 'FAIL',
-  ASSIGN_ROLE = 'ASSIGN_ROLE',
-  REMOVE_ROLE = 'REMOVE_ROLE',
-  ADD_MEMBER = 'ADD_MEMBER',
-  REMOVE_MEMBER = 'REMOVE_MEMBER',
-}
+export const AllocationStatus = {
+  PROPOSED: 'proposed',
+  APPROVED: 'approved',
+  RESERVED: 'reserved',
+  REJECTED: 'rejected',
+  CANCELLED: 'cancelled',
+  STALE: 'stale',
+  EXPIRED: 'expired',
+  RESERVATION_FAILED: 'reservation_failed',
+  PARTIALLY_FULFILLED: 'partially_fulfilled',
+  FULFILLED: 'fulfilled',
+} as const;
+export type AllocationStatus = (typeof AllocationStatus)[keyof typeof AllocationStatus];
 
-// Status color mapping for UI - using a function to avoid duplicate keys
-// Since multiple enums share the same string values (e.g., 'IN_TRANSIT', 'DELIVERED', 'CANCELLED'),
-// we use a Map with explicit entries to handle duplicates correctly.
-const statusColorEntries: [string, string][] = [
-  // Donation
-  [DonationStatus.DRAFT, 'badge-neutral'],
-  [DonationStatus.SUBMITTED, 'badge-info'],
-  [DonationStatus.COLLECTION_PENDING, 'badge-warning'],
-  [DonationStatus.RECEIVED, 'badge-info'],
-  [DonationStatus.PARTIALLY_VERIFIED, 'badge-warning'],
-  [DonationStatus.VERIFIED, 'badge-success'],
-  [DonationStatus.REJECTED, 'badge-danger'],
-  [DonationStatus.CANCELLED, 'badge-neutral'],
+export const DeliveryStatus = {
+  CREATED: 'created',
+  ASSIGNED: 'assigned',
+  ACCEPTED: 'accepted',
+  PICKUP_READY: 'pickup_ready',
+  PICKED_UP: 'picked_up',
+  IN_TRANSIT: 'in_transit',
+  PARTIALLY_DELIVERED: 'partially_delivered',
+  DELIVERED: 'delivered',
+  ASSIGNMENT_REJECTED: 'assignment_rejected',
+  REASSIGNMENT_REQUIRED: 'reassignment_required',
+  FAILED: 'failed',
+  CANCELLED: 'cancelled',
+  DISCREPANCY_REPORTED: 'discrepancy_reported',
+  RETURN_INITIATED: 'return_initiated',
+  RETURNED: 'returned',
+} as const;
+export type DeliveryStatus = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
 
-  // Inventory
-  [InventoryStatus.AVAILABLE, 'badge-success'],
-  [InventoryStatus.PARTIALLY_RESERVED, 'badge-warning'],
-  [InventoryStatus.RESERVED, 'badge-info'],
-  [InventoryStatus.IN_TRANSIT, 'badge-info'],
-  [InventoryStatus.DAMAGED, 'badge-danger'],
-  [InventoryStatus.QUARANTINED, 'badge-warning'],
-  [InventoryStatus.EXPIRED, 'badge-danger'],
-  [InventoryStatus.DEPLETED, 'badge-neutral'],
+export const VolunteerStatus = {
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+  SUSPENDED: 'suspended',
+  DEACTIVATED: 'deactivated',
+  REJECTED: 'rejected',
+} as const;
+export type VolunteerStatus = (typeof VolunteerStatus)[keyof typeof VolunteerStatus];
 
-  // Request
-  [RequestStatus.DRAFT, 'badge-neutral'],
-  [RequestStatus.SUBMITTED, 'badge-info'],
-  [RequestStatus.UNDER_REVIEW, 'badge-warning'],
-  [RequestStatus.APPROVED, 'badge-success'],
-  [RequestStatus.PARTIALLY_ALLOCATED, 'badge-warning'],
-  [RequestStatus.FULLY_ALLOCATED, 'badge-success'],
-  [RequestStatus.PARTIALLY_FULFILLED, 'badge-warning'],
-  [RequestStatus.FULFILLED, 'badge-success'],
-  [RequestStatus.REJECTED, 'badge-danger'],
-  [RequestStatus.CANCELLED, 'badge-neutral'],
+export const FileType = {
+  IMAGE: 'image',
+  DOCUMENT: 'document',
+  SPREADSHEET: 'spreadsheet',
+  OTHER: 'other',
+} as const;
+export type FileType = (typeof FileType)[keyof typeof FileType];
 
-  // Allocation
-  [AllocationStatus.PROPOSED, 'badge-info'],
-  [AllocationStatus.APPROVED, 'badge-success'],
-  [AllocationStatus.RESERVED, 'badge-primary'],
-  [AllocationStatus.PARTIALLY_PICKED_UP, 'badge-warning'],
-  [AllocationStatus.IN_TRANSIT, 'badge-info'],
-  [AllocationStatus.PARTIALLY_DELIVERED, 'badge-warning'],
-  [AllocationStatus.DELIVERED, 'badge-success'],
-  [AllocationStatus.CANCELLED, 'badge-neutral'],
-  [AllocationStatus.FAILED, 'badge-danger'],
+export const StorageStatus = {
+  UPLOADING: 'uploading',
+  PROCESSING: 'processing',
+  READY: 'ready',
+  FAILED: 'failed',
+  DELETED: 'deleted',
+} as const;
+export type StorageStatus = (typeof StorageStatus)[keyof typeof StorageStatus];
 
-  // Delivery
-  [DeliveryStatus.AVAILABLE, 'badge-neutral'],
-  [DeliveryStatus.ASSIGNED, 'badge-info'],
-  [DeliveryStatus.ACCEPTED, 'badge-primary'],
-  [DeliveryStatus.PICKUP_PENDING, 'badge-warning'],
-  [DeliveryStatus.PICKED_UP, 'badge-info'],
-  [DeliveryStatus.IN_TRANSIT, 'badge-info'],
-  [DeliveryStatus.DELIVERED, 'badge-success'],
-  [DeliveryStatus.FAILED, 'badge-danger'],
-  [DeliveryStatus.CANCELLED, 'badge-neutral'],
-
-  // Optimization
-  [OptimizationStatus.OPTIMAL, 'badge-success'],
-  [OptimizationStatus.FEASIBLE, 'badge-primary'],
-  [OptimizationStatus.INFEASIBLE, 'badge-danger'],
-  [OptimizationStatus.UNKNOWN, 'badge-warning'],
-  [OptimizationStatus.INVALID, 'badge-danger'],
-
-  // Urgency
-  [RequestUrgency.LOW, 'badge-neutral'],
-  [RequestUrgency.MEDIUM, 'badge-info'],
-  [RequestUrgency.HIGH, 'badge-warning'],
-  [RequestUrgency.CRITICAL, 'badge-danger'],
-];
-
-const statusColorMap = new Map(statusColorEntries);
-
-export function getStatusColor(status: string): string {
-  return statusColorMap.get(status) || 'badge-neutral';
-}
-
-// For backward compatibility, export a proxy object
-export const STATUS_COLORS = new Proxy({} as Record<string, string>, {
-  get(_, prop: string) {
-    return getStatusColor(prop);
-  },
-});
-
-export const ROLE_LABELS: Record<UserRole, string> = {
-  [UserRole.DONOR]: 'Donor',
-  [UserRole.COLLECTION_CENTRE_OPERATOR]: 'Collection Centre Operator',
-  [UserRole.SHELTER_COORDINATOR]: 'Shelter Coordinator',
-  [UserRole.VOLUNTEER]: 'Volunteer',
-  [UserRole.ORG_ADMIN]: 'Organization Admin',
-  [UserRole.PLATFORM_ADMIN]: 'Platform Admin',
-};
-
-export const ROLE_ROUTES: Record<UserRole, string> = {
-  [UserRole.DONOR]: '/donor',
-  [UserRole.COLLECTION_CENTRE_OPERATOR]: '/collection-centre',
-  [UserRole.SHELTER_COORDINATOR]: '/shelter',
-  [UserRole.VOLUNTEER]: '/volunteer',
-  [UserRole.ORG_ADMIN]: '/admin',
-  [UserRole.PLATFORM_ADMIN]: '/admin',
-};
+export const PortalMode = {
+  OPERATIONS: 'operations',
+  DONATIONS: 'donations',
+  WAREHOUSE: 'warehouse',
+  SHELTER: 'shelter',
+  COORDINATOR: 'coordinator',
+  VOLUNTEER: 'volunteer',
+  STORAGE: 'storage',
+  ANALYTICS: 'analytics',
+} as const;
+export type PortalMode = (typeof PortalMode)[keyof typeof PortalMode];

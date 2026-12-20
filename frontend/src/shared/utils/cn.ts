@@ -1,5 +1,3 @@
-// Utility for combining class names with clsx and tailwind-merge
-
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
