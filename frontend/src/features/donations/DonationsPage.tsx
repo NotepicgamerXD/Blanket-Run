@@ -23,6 +23,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { DonationListItem } from '@/shared/types/api';
 import { formatDateTime } from '@/shared/utils/format';
+import { PREVIEW_DONATIONS_LIST } from '@/shared/preview/previewData';
 
 export function DonationsPage() {
   const navigate = useNavigate();
@@ -59,16 +60,18 @@ export function DonationsPage() {
   });
 
   const filteredItems = useMemo(() => {
-    const items = listQuery.data?.items ?? [];
+    const source = isPreviewMode
+      ? PREVIEW_DONATIONS_LIST.filter((d) => !statusFilter || d.status === statusFilter)
+      : (listQuery.data?.items ?? []);
     const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
+    if (!q) return source;
+    return source.filter(
       (d) =>
         d.donation_number.toLowerCase().includes(q) ||
         d.title.toLowerCase().includes(q) ||
         (d.donor_name?.toLowerCase().includes(q) ?? false),
     );
-  }, [listQuery.data, search]);
+  }, [isPreviewMode, listQuery.data, search, statusFilter]);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -185,20 +188,16 @@ export function DonationsPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : filteredItems}
+        rows={filteredItems}
         rowKey={(row) => row.id}
         isLoading={!isPreviewMode && listQuery.isLoading}
         error={listQuery.error instanceof Error ? listQuery.error.message : null}
         onRetry={() => listQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No matching donations'}
-        emptyDescription={
-          isPreviewMode
-            ? 'Sign in with a Cognito JWT to view and manage live organization donations.'
-            : 'Create a donation record to track incoming supplies and verify them into inventory.'
-        }
+        emptyTitle="No matching donations"
+        emptyDescription="Create a donation record to track incoming supplies and verify them into inventory."
         onRowClick={(row) => navigate(`/donations/${row.id}`)}
         pagination={
-          listQuery.data
+          !isPreviewMode && listQuery.data
             ? {
                 page,
                 pageSize: listQuery.data.limit,

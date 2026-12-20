@@ -71,8 +71,12 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 organization_id=batch.organization_id,
                 sku=batch.sku,
                 name=batch.name,
-                category=batch.category,
-                unit_of_measure=batch.unit_of_measure,
+                category=batch.category.value if hasattr(batch.category, "value") else batch.category,
+                unit_of_measure=(
+                    batch.unit_of_measure.value
+                    if hasattr(batch.unit_of_measure, "value")
+                    else batch.unit_of_measure
+                ),
                 quantity_total=batch.quantity_total,
                 quantity_available=batch.quantity_available,
                 quantity_reserved=batch.quantity_reserved,
@@ -81,7 +85,7 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 location=batch.location,
                 expiration_date=batch.expiration_date,
                 received_date=batch.received_date,
-                metadata=batch.metadata or {},
+                metadata=getattr(batch, "meta", None) or getattr(batch, "metadata", None) or {},
             )
             for batch in batches
         ]
@@ -142,15 +146,19 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 contact_name=request.contact_name,
                 contact_phone=request.contact_phone,
                 contact_email=request.contact_email,
-                metadata=request.metadata or {},
+                metadata=getattr(request, "meta", None) or getattr(request, "metadata", None) or {},
                 items=[
                     RequestItemSnapshot(
                         id=item.id,
                         request_id=item.request_id,
                         sku=item.sku,
                         name=item.name,
-                        category=item.category,
-                        unit_of_measure=item.unit_of_measure,
+                        category=item.category.value if hasattr(item.category, "value") else item.category,
+                        unit_of_measure=(
+                            item.unit_of_measure.value
+                            if hasattr(item.unit_of_measure, "value")
+                            else item.unit_of_measure
+                        ),
                         quantity_requested=item.quantity_requested,
                         quantity_fulfilled=item.quantity_fulfilled,
                         specifications=item.specifications or {},
@@ -235,8 +243,12 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 organization_id=batch.organization_id,
                 sku=batch.sku,
                 name=batch.name,
-                category=batch.category,
-                unit_of_measure=batch.unit_of_measure,
+                category=batch.category.value if hasattr(batch.category, "value") else batch.category,
+                unit_of_measure=(
+                    batch.unit_of_measure.value
+                    if hasattr(batch.unit_of_measure, "value")
+                    else batch.unit_of_measure
+                ),
                 quantity_total=batch.quantity_total,
                 quantity_available=batch.quantity_available,
                 quantity_reserved=batch.quantity_reserved,
@@ -245,7 +257,7 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 location=batch.location,
                 expiration_date=batch.expiration_date,
                 received_date=batch.received_date,
-                metadata=batch.metadata or {},
+                metadata=getattr(batch, "meta", None) or getattr(batch, "metadata", None) or {},
             )
             for batch in batches
         ]
@@ -307,15 +319,19 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 contact_name=request.contact_name,
                 contact_phone=request.contact_phone,
                 contact_email=request.contact_email,
-                metadata=request.metadata or {},
+                metadata=getattr(request, "meta", None) or getattr(request, "metadata", None) or {},
                 items=[
                     RequestItemSnapshot(
                         id=item.id,
                         request_id=item.request_id,
                         sku=item.sku,
                         name=item.name,
-                        category=item.category,
-                        unit_of_measure=item.unit_of_measure,
+                        category=item.category.value if hasattr(item.category, "value") else item.category,
+                        unit_of_measure=(
+                            item.unit_of_measure.value
+                            if hasattr(item.unit_of_measure, "value")
+                            else item.unit_of_measure
+                        ),
                         quantity_requested=item.quantity_requested,
                         quantity_fulfilled=item.quantity_fulfilled,
                         specifications=item.specifications or {},

@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id,
+    get_db,
+    get_organization_id,
 )
 from app.optimization.orchestration import get_optimization_orchestration_service
 from app.optimization.schemas import (
@@ -39,8 +40,9 @@ router = APIRouter(prefix="/optimization", tags=["optimization"])
 )
 async def create_optimization_run(
     run_request: OptimizationRunRequest,
-    session: AsyncSession = Depends(DatabaseSession),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
     idempotency_key: IdempotencyKey = None,
     orchestration: Any = Depends(get_optimization_orchestration_service),
 ) -> Any:
@@ -64,10 +66,10 @@ async def create_optimization_run(
     from app.optimization.orchestration import get_optimization_orchestration_service
 
     try:
-        result = await get_optimization_orchestration_service(session).run_optimization(
+        result = await orchestration.run_optimization(
             org_id=org_id,
             run_request=run_request,
-            triggered_by=UUID("00000000-0000-0000-0000-000000000000"),  # TODO: Get from auth
+            triggered_by=actor_id,
         )
 
         return OptimizationRunResponse(
@@ -94,8 +96,8 @@ async def create_optimization_run(
 )
 async def get_optimization_run(
     run_id: UUID,
-    session: AsyncSession = Depends(DatabaseSession),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get optimization run details by ID.
 
@@ -131,8 +133,8 @@ async def get_optimization_run(
 )
 async def get_optimization_result(
     run_id: UUID,
-    session: AsyncSession = Depends(DatabaseSession),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get optimization run result with proposed allocations.
 
@@ -189,8 +191,8 @@ async def get_optimization_result(
 )
 async def list_optimization_runs(
     pagination: Pagination,
-    session: AsyncSession = Depends(DatabaseSession),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List optimization runs for the organization.
 

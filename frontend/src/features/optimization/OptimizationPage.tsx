@@ -18,6 +18,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { OptimizationRunSummary } from '@/shared/types/api';
 import { formatDateTime, shortUuid } from '@/shared/utils/format';
+import { PREVIEW_OPT_RUNS } from '@/shared/preview/previewData';
 
 export function OptimizationPage() {
   const navigate = useNavigate();
@@ -248,12 +249,12 @@ export function OptimizationPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : runsQuery.data ?? []}
+        rows={isPreviewMode ? PREVIEW_OPT_RUNS : (runsQuery.data ?? [])}
         rowKey={(r) => r.id}
         isLoading={!isPreviewMode && runsQuery.isLoading}
         error={runsQuery.error instanceof Error ? runsQuery.error.message : null}
         onRetry={() => runsQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No optimization runs yet'}
+        emptyTitle="No optimization runs yet"
         emptyDescription="Trigger a solver run above to generate proposed allocations."
         onRowClick={(r) => navigate(`/optimization/${r.id}`)}
       />

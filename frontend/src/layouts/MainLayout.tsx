@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -16,13 +16,13 @@ import {
   LogOut,
   Menu,
   Search,
-  ShieldCheck,
   Truck,
   User,
   Users,
   X,
 } from 'lucide-react';
 import { cn } from '@/shared/utils/cn';
+import { setDocumentMetadata } from '@/shared/utils/documentMetadata';
 import { PortalMode } from '@/shared/constants/enums';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { Button, Field, Input, Modal, Select, useToast } from '@/shared/components';
@@ -87,27 +87,74 @@ const PORTAL_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const ROUTE_CONTEXT: Array<{ prefix: string; title: string; group: string }> = [
-  { prefix: '/donations', title: 'Donations & Intake', group: 'Donor & Intake' },
-  { prefix: '/inventory', title: 'Warehouse Inventory', group: 'Warehouse' },
-  { prefix: '/requests', title: 'Shelter Requests', group: 'Shelter' },
-  { prefix: '/optimization', title: 'CP-SAT Optimizer', group: 'Allocation Intelligence' },
-  { prefix: '/allocations', title: 'Allocations & Proposals', group: 'Allocation Intelligence' },
-  { prefix: '/deliveries', title: 'Delivery Tasks', group: 'Field Logistics' },
-  { prefix: '/volunteers', title: 'Volunteer Roster', group: 'Field Logistics' },
-  { prefix: '/storage', title: 'Document Storage', group: 'Documents' },
-  { prefix: '/analytics', title: 'Analytics & Audit', group: 'Reporting' },
+const ROUTE_CONTEXT: Array<{ prefix: string; title: string; group: string; description: string }> = [
+  {
+    prefix: '/donations',
+    title: 'Donations & Intake',
+    group: 'Donor & Intake',
+    description: 'Track pledged donations, incoming shipments, and warehouse receiving verification.',
+  },
+  {
+    prefix: '/inventory',
+    title: 'Warehouse Inventory',
+    group: 'Warehouse',
+    description: 'Manage batch stock balances across available, reserved, and in-transit inventory.',
+  },
+  {
+    prefix: '/requests',
+    title: 'Shelter Requests',
+    group: 'Shelter',
+    description: 'Prioritize shelter resource requests and monitor partial and full fulfillment progress.',
+  },
+  {
+    prefix: '/optimization',
+    title: 'CP-SAT Optimizer',
+    group: 'Allocation Intelligence',
+    description: 'Execute OR-Tools CP-SAT optimization runs and inspect matching explanations.',
+  },
+  {
+    prefix: '/allocations',
+    title: 'Allocations & Proposals',
+    group: 'Allocation Intelligence',
+    description: 'Review allocation proposals, approve reservations, and audit lifecycle transitions.',
+  },
+  {
+    prefix: '/deliveries',
+    title: 'Delivery Tasks',
+    group: 'Field Logistics',
+    description: 'Dispatch volunteers, track custody handovers, and resolve delivery exceptions.',
+  },
+  {
+    prefix: '/volunteers',
+    title: 'Volunteer Roster',
+    group: 'Field Logistics',
+    description: 'Manage volunteer activation, availability windows, service areas, and vehicles.',
+  },
+  {
+    prefix: '/storage',
+    title: 'Document Storage',
+    group: 'Documents',
+    description: 'Securely store manifests, inspection photos, and logistics records.',
+  },
+  {
+    prefix: '/analytics',
+    title: 'Analytics & Audit',
+    group: 'Reporting',
+    description: 'Inspect operational throughput, fulfillment ratios, and movement audit trails.',
+  },
 ];
 
 export function MainLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [profileMenuPath, setProfileMenuPath] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [jumpEntity, setJumpEntity] = useState('donations');
   const [jumpUuid, setJumpUuid] = useState('');
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   const location = useLocation();
+  const profileMenuOpen = profileMenuPath === location.pathname;
   const navigate = useNavigate();
   const toast = useToast();
   const {
@@ -126,21 +173,40 @@ export function MainLayout() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen(true);
+      } else if (e.key === 'Escape') {
+        setProfileMenuPath(null);
+        setMobileNavOpen(false);
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuPath(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, []);
-
-  useEffect(() => {
-    setProfileMenuOpen(false);
-  }, [location.pathname]);
 
   const currentContext =
     ROUTE_CONTEXT.find((ctx) => location.pathname.startsWith(ctx.prefix)) ?? {
       title: 'Command Centre',
       group: 'Operations',
+      description: 'Live humanitarian operations summary across inventory, requests, allocations, and deliveries.',
     };
+
+  const activeOrgName =
+    organizations.find((o) => o.id === activeOrganizationId)?.name || user?.organization_name;
+
+  useEffect(() => {
+    setDocumentMetadata({
+      title: activeOrgName ? `${currentContext.title} · ${activeOrgName}` : currentContext.title,
+      description: currentContext.description,
+    });
+  }, [activeOrgName, currentContext.description, currentContext.title]);
 
   const handleOrgChange = async (orgId: string) => {
     try {
@@ -183,12 +249,18 @@ export function MainLayout() {
             className="flex items-center gap-2.5 min-w-0"
             onClick={() => isMobile && setMobileNavOpen(false)}
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white shadow-xs">
-              <ShieldCheck className="h-4 w-4" />
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white p-0.5 shadow-xs ring-1 ring-white/15">
+              <img
+                src="/brand/blanket-run-mark-192.png"
+                alt=""
+                width={28}
+                height={28}
+                className="h-7 w-7 rounded object-contain"
+              />
             </div>
             {!collapsed && (
               <div className="min-w-0 leading-tight">
-                <span className="block truncate text-sm font-semibold tracking-tight text-white">
+                <span translate="no" className="block truncate text-sm font-semibold tracking-tight text-white">
                   Blanket Run
                 </span>
                 <span className="block truncate text-[11px] text-slate-400">
@@ -202,23 +274,23 @@ export function MainLayout() {
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
-              className="rounded-md p-1 text-slate-300 hover:bg-navy-800 hover:text-white"
+              className="rounded-md p-1 text-slate-300 hover:bg-navy-800 hover:text-white cursor-pointer transition-colors"
               aria-label="Close navigation"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setSidebarCollapsed((c) => !c)}
-              className="rounded-md p-1 text-slate-400 hover:bg-navy-800 hover:text-white transition-colors"
+              className="rounded-md p-1 text-slate-400 hover:bg-navy-800 hover:text-white transition-colors cursor-pointer"
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {collapsed ? (
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
           )}
@@ -323,6 +395,13 @@ export function MainLayout() {
 
   return (
     <div className="min-h-screen bg-canvas flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-primary-600 focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-md"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop sidebar */}
       <aside
         className={cn(
@@ -335,7 +414,7 @@ export function MainLayout() {
 
       {/* Mobile drawer */}
       {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden overscroll-contain">
           <div
             className="fixed inset-0 bg-navy-950/60"
             onClick={() => setMobileNavOpen(false)}
@@ -347,15 +426,15 @@ export function MainLayout() {
 
       {/* Main workspace column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 shadow-xs">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface/95 backdrop-blur-sm px-4 sm:px-6 shadow-xs">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="rounded-lg border border-border p-1.5 text-ink hover:bg-surface-muted lg:hidden"
+              className="rounded-lg border border-border p-1.5 text-ink hover:bg-surface-muted lg:hidden cursor-pointer touch-manipulation"
               aria-label="Open navigation"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
 
             <div className="hidden sm:flex items-center gap-2 text-xs text-ink-muted min-w-0">
@@ -376,19 +455,22 @@ export function MainLayout() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface-subtle px-2.5 text-xs text-ink-muted hover:border-border-strong hover:text-ink transition-colors cursor-pointer"
+              className="inline-flex h-8 items-center gap-2 rounded-lg border border-border bg-surface-subtle px-2.5 text-xs text-ink-muted hover:border-border-strong hover:text-ink transition-colors cursor-pointer touch-manipulation"
               aria-label="Quick record lookup"
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">Lookup UUID / Jump…</span>
-              <kbd className="hidden md:inline rounded border border-border bg-surface px-1 text-[10px] font-mono text-ink-subtle">
+              <kbd
+                translate="no"
+                className="hidden md:inline rounded border border-border bg-surface px-1 text-[10px] font-mono text-ink-subtle"
+              >
                 Ctrl+K
               </kbd>
             </button>
 
             {/* Organization Switcher */}
             <div className="flex items-center gap-1.5">
-              <Building2 className="h-4 w-4 text-ink-muted shrink-0 hidden sm:block" />
+              <Building2 className="h-4 w-4 text-ink-muted shrink-0 hidden sm:block" aria-hidden="true" />
               <label htmlFor="org-switcher" className="sr-only">
                 Active Organization
               </label>
@@ -397,7 +479,7 @@ export function MainLayout() {
                 value={activeOrganizationId || ''}
                 onChange={(e) => handleOrgChange(e.target.value)}
                 disabled={organizations.length === 0}
-                className="h-8 max-w-[200px] rounded-lg border border-border bg-surface-subtle px-2.5 text-xs font-medium text-ink focus:border-primary-600 focus:outline-none"
+                className="h-8 max-w-[200px] rounded-lg border border-border bg-surface-subtle px-2.5 text-xs font-medium text-ink focus:border-primary-600 focus:outline-none cursor-pointer"
               >
                 {organizations.length === 0 ? (
                   <option value="">{user?.organization_name || 'No organization'}</option>
@@ -412,19 +494,21 @@ export function MainLayout() {
             </div>
 
             {/* User Profile Menu */}
-            <div className="relative">
+            <div ref={profileMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setProfileMenuOpen((o) => !o)}
+                onClick={() =>
+                  setProfileMenuPath((cur) => (cur === location.pathname ? null : location.pathname))
+                }
                 aria-expanded={profileMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-subtle cursor-pointer"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-subtle cursor-pointer touch-manipulation"
               >
-                <User className="h-3.5 w-3.5 text-ink-muted" />
+                <User className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                 <span className="hidden sm:inline max-w-[120px] truncate">
                   {user?.full_name || 'Operator'}
                 </span>
-                <ChevronDown className="h-3 w-3 text-ink-muted" />
+                <ChevronDown className="h-3 w-3 text-ink-muted" aria-hidden="true" />
               </button>
 
               {profileMenuOpen && (
@@ -446,9 +530,9 @@ export function MainLayout() {
                       type="button"
                       role="menuitem"
                       onClick={logout}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-danger-700 hover:bg-danger-50 cursor-pointer"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-danger-700 hover:bg-danger-50 cursor-pointer transition-colors"
                     >
-                      <LogOut className="h-3.5 w-3.5" />
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{isPreviewMode ? 'Exit Preview Mode' : 'Sign Out'}</span>
                     </button>
                   </div>
@@ -458,7 +542,7 @@ export function MainLayout() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8 focus:outline-none">
           <div className="mx-auto max-w-[1400px]">
             <Outlet />
           </div>

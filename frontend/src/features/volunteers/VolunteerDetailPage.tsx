@@ -19,11 +19,14 @@ import {
   useToast,
 } from '@/shared/components';
 import { formatDateTime } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_VOLUNTEERS_DETAIL } from '@/shared/preview/previewData';
 
 export function VolunteerDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [reasonModal, setReasonModal] = useState<'suspend' | 'deactivate' | null>(null);
   const [availabilityNotes, setAvailabilityNotes] = useState('');
@@ -37,7 +40,7 @@ export function VolunteerDetailPage() {
   const detailQuery = useQuery({
     queryKey: ['volunteers', 'detail', id],
     queryFn: () => volunteersApi.get(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['volunteers'] });
@@ -87,11 +90,16 @@ export function VolunteerDetailPage() {
     onError: (err) => toast.error('Eligibility check failed', err instanceof Error ? err.message : undefined),
   });
 
-  if (detailQuery.isLoading) {
+  const previewVol = isPreviewMode
+    ? PREVIEW_VOLUNTEERS_DETAIL.find((v) => v.id === id) ?? PREVIEW_VOLUNTEERS_DETAIL[0]
+    : undefined;
+  const volData = isPreviewMode ? previewVol : detailQuery.data;
+
+  if (!isPreviewMode && detailQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  if (!volData || (!isPreviewMode && detailQuery.isError)) {
     return (
       <ErrorState
         message={detailQuery.error instanceof Error ? detailQuery.error.message : 'Volunteer not found.'}
@@ -100,7 +108,7 @@ export function VolunteerDetailPage() {
     );
   }
 
-  const v = detailQuery.data;
+  const v = volData;
 
   return (
     <div className="space-y-6">

@@ -3,12 +3,20 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { exchangeCodeForTokens } from '@/features/auth/services/cognito';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { setDocumentMetadata } from '@/shared/utils/documentMetadata';
 
 export function CallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { setTokens, loadProfileAndOrgs, logout } = useAuth();
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDocumentMetadata({
+      title: 'Completing Sign-In',
+      description: 'Validating authentication callback and loading organization access.',
+    });
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

@@ -47,14 +47,14 @@ export function Button({
       type={type}
       disabled={disabled || isLoading}
       className={cn(
-        'inline-flex items-center justify-center rounded-lg font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer',
+        'inline-flex items-center justify-center rounded-lg font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap cursor-pointer touch-manipulation',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className,
       )}
       {...props}
     >
-      {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : icon}
+      {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" /> : icon}
       {children}
     </button>
   );

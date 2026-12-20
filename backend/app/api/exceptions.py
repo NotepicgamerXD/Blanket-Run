@@ -40,7 +40,7 @@ class ErrorResponse:
 
 def _get_request_id(request: Request) -> str | None:
     """Extract request ID from headers or generate one."""
-    return request.headers.get("X-Request-ID") or request.state.get("request_id")
+    return request.headers.get("X-Request-ID") or getattr(request.state, "request_id", None)
 
 
 def register_exception_handlers(app: FastAPI) -> None:

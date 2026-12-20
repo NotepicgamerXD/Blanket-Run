@@ -20,6 +20,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { DeliveryTaskListItem } from '@/shared/types/api';
 import { formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import { PREVIEW_DELIVERIES_LIST } from '@/shared/preview/previewData';
 
 const EXCEPTION_STATUSES = new Set<string>([
   DeliveryStatus.FAILED,
@@ -58,9 +59,17 @@ export function DeliveriesPage() {
     enabled: !isPreviewMode,
   });
 
+  const visibleDeliveries = useMemo(
+    () =>
+      isPreviewMode
+        ? PREVIEW_DELIVERIES_LIST.filter((t) => !statusFilter || t.status === statusFilter)
+        : (listQuery.data?.items ?? []),
+    [isPreviewMode, listQuery.data, statusFilter],
+  );
+
   const exceptionCount = useMemo(
-    () => (listQuery.data?.items ?? []).filter((t) => EXCEPTION_STATUSES.has(t.status)).length,
-    [listQuery.data],
+    () => visibleDeliveries.filter((t) => EXCEPTION_STATUSES.has(t.status)).length,
+    [visibleDeliveries],
   );
 
   const createMutation = useMutation({
@@ -153,7 +162,7 @@ export function DeliveriesPage() {
         }
       />
 
-      {!isPreviewMode && exceptionCount > 0 && (
+      {exceptionCount > 0 && (
         <div
           role="alert"
           className="flex items-center gap-2.5 rounded-xl border border-warning-100 bg-warning-50 px-4 py-3 text-xs text-warning-800"
@@ -188,16 +197,16 @@ export function DeliveriesPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : listQuery.data?.items ?? []}
+        rows={visibleDeliveries}
         rowKey={(t) => t.id}
         isLoading={!isPreviewMode && listQuery.isLoading}
         error={listQuery.error instanceof Error ? listQuery.error.message : null}
         onRetry={() => listQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No delivery tasks'}
+        emptyTitle="No delivery tasks"
         emptyDescription="Create a delivery task from a reserved allocation to dispatch a volunteer."
         onRowClick={(t) => navigate(`/deliveries/${t.id}`)}
         pagination={
-          listQuery.data
+          !isPreviewMode && listQuery.data
             ? {
                 page,
                 pageSize: listQuery.data.limit,

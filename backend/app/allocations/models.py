@@ -92,7 +92,7 @@ class Allocation(Base):
     __tablename__ = "allocations"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     # Reference to the original proposal

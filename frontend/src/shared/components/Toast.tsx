@@ -79,11 +79,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={item.id}
               role="alert"
               className={cn(
-                'pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 shadow-lg transition-all duration-150',
+                'pointer-events-auto flex items-start gap-3 rounded-lg border p-3.5 shadow-lg transition-[opacity,transform] duration-150',
                 styles,
               )}
             >
-              <Icon className={cn('h-4 w-4 mt-0.5 shrink-0', iconColor)} />
+              <Icon className={cn('h-4 w-4 mt-0.5 shrink-0', iconColor)} aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium leading-5">{item.title}</p>
                 {item.message && (
@@ -93,10 +93,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => remove(item.id)}
-                className="rounded p-0.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                className="rounded p-0.5 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors cursor-pointer"
                 aria-label="Dismiss notification"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           );

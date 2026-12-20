@@ -1,6 +1,7 @@
 """Shared API dependencies and error handling."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -123,12 +124,28 @@ CurrentOrganization = Annotated[object, Depends(get_current_organization_depende
 
 
 # Organization ID for backward compatibility (extracts from CurrentOrganization)
-async def get_organization_id(org=CurrentOrganization) -> str:
+async def get_organization_id(org: CurrentOrganization) -> UUID:
     """Extract organization ID from authenticated organization context."""
-    return str(org.id)
+    return org.id
 
 
-OrganizationID = Annotated[str, Depends(get_organization_id)]
+OrganizationID = Annotated[UUID, Depends(get_organization_id)]
+
+
+async def get_actor_id(
+    user: CurrentUser,
+    x_actor_id: Annotated[str | None, Header(alias="X-Actor-ID")] = None,
+) -> UUID:
+    """Resolve acting user UUID from header or authenticated user."""
+    if x_actor_id:
+        try:
+            return UUID(x_actor_id)
+        except ValueError:
+            pass
+    return user.id
+
+
+ActorID = Annotated[UUID, Depends(get_actor_id)]
 
 
 # Idempotency key dependency

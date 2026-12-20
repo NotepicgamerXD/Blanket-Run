@@ -21,6 +21,8 @@ import {
 } from '@/shared/components';
 import type { InventoryMovement } from '@/shared/types/api';
 import { formatDate, formatDateTime, formatNumber } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_BATCHES_DETAIL, PREVIEW_MOVEMENTS } from '@/shared/preview/previewData';
 
 type StockOperation = 'reserve' | 'release' | 'pickup' | 'deliver' | 'return' | 'adjust';
 
@@ -28,6 +30,7 @@ export function BatchDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [operation, setOperation] = useState<StockOperation>('reserve');
   const [quantity, setQuantity] = useState('5');
@@ -39,13 +42,13 @@ export function BatchDetailPage() {
   const batchQuery = useQuery({
     queryKey: ['inventory', 'batch', id],
     queryFn: () => inventoryApi.getBatch(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const movementsQuery = useQuery({
     queryKey: ['inventory', 'batch', id, 'movements'],
     queryFn: () => inventoryApi.getBatchMovements(id, 100),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const opMutation = useMutation({
@@ -85,11 +88,16 @@ export function BatchDetailPage() {
     }
   };
 
-  if (batchQuery.isLoading) {
+  const previewBatch = isPreviewMode
+    ? PREVIEW_BATCHES_DETAIL.find((b) => b.id === id) ?? PREVIEW_BATCHES_DETAIL[0]
+    : undefined;
+  const batchData = isPreviewMode ? previewBatch : batchQuery.data;
+
+  if (!isPreviewMode && batchQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (batchQuery.isError || !batchQuery.data) {
+  if (!batchData || (!isPreviewMode && batchQuery.isError)) {
     return (
       <ErrorState
         message={batchQuery.error instanceof Error ? batchQuery.error.message : 'Batch not found.'}
@@ -98,7 +106,7 @@ export function BatchDetailPage() {
     );
   }
 
-  const batch = batchQuery.data;
+  const batch = batchData;
 
   const movementColumns: Column<InventoryMovement>[] = [
     {
@@ -244,6 +252,7 @@ export function BatchDetailPage() {
                 <Button
                   type="submit"
                   variant={needsConfirmation ? 'secondary' : 'primary'}
+                  disabled={isPreviewMode}
                   isLoading={opMutation.isPending}
                 >
                   Execute Operation
@@ -257,9 +266,13 @@ export function BatchDetailPage() {
       <SectionPanel title="Batch Movement History">
         <DataTable
           columns={movementColumns}
-          rows={movementsQuery.data ?? []}
+          rows={
+            isPreviewMode
+              ? PREVIEW_MOVEMENTS.filter((m) => m.batch_id === batch.id)
+              : (movementsQuery.data ?? [])
+          }
           rowKey={(m) => m.id}
-          isLoading={movementsQuery.isLoading}
+          isLoading={!isPreviewMode && movementsQuery.isLoading}
           emptyTitle="No movements yet"
           emptyDescription="Operations performed on this batch will appear in chronological order."
         />

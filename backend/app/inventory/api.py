@@ -11,10 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import (
     CurrentOrganization,
     CurrentUser,
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id,
+    get_db,
+    get_organization_id,
     require_perm,
 )
 from app.inventory.models import (
@@ -36,7 +37,7 @@ router = APIRouter(prefix="/inventory", tags=["inventory"])
 
 # Dependency injection
 async def get_inventory_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> InventoryService:
     """Get inventory service."""
     return InventoryService(session=session)
@@ -66,8 +67,8 @@ async def create_batch(
     received_date: str | None = Query(None, description="Received date (YYYY-MM-DD)"),
     item_id: str | None = Query(None, description="Item catalog ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Create a new inventory batch."""
     from datetime import date
@@ -88,7 +89,7 @@ async def create_batch(
             expiration_date=date.fromisoformat(expiration_date) if expiration_date else None,
             received_date=date.fromisoformat(received_date) if received_date else None,
             item_id=UUID(item_id) if item_id else None,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
         )
         return {
             "batch_id": str(batch.id),
@@ -110,7 +111,7 @@ async def create_batch(
 async def get_batch(
     batch_id: UUID,
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get inventory batch by ID."""
     batch = await service.get_batch(org_id, batch_id)
@@ -152,7 +153,7 @@ async def list_batches(
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     location: str | None = Query(None, description="Filter by location"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List inventory batches for the organization."""
     from app.inventory.models import InventoryBatchStatus
@@ -213,7 +214,7 @@ async def get_batch_movements(
     batch_id: UUID,
     limit: int = Query(100, ge=1, le=1000),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get inventory movements for a batch."""
     movements = await service.get_batch_movements(batch_id, limit=limit)
@@ -243,7 +244,7 @@ async def get_batch_movements(
 async def list_movements(
     limit: int = Query(1000, ge=1, le=10000),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List inventory movements for the organization."""
     movements = await service.get_organization_movements(org_id, limit=limit)
@@ -281,8 +282,8 @@ async def reserve_inventory(
     reference_type: str = Query("allocation", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Reserve quantity from available stock."""
     from uuid import UUID
@@ -292,7 +293,7 @@ async def reserve_inventory(
             organization_id=org_id,
             batch_id=batch_id,
             quantity=quantity,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )
@@ -321,8 +322,8 @@ async def release_reservation(
     reference_type: str = Query("allocation", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Release reserved quantity back to available."""
     from uuid import UUID
@@ -332,7 +333,7 @@ async def release_reservation(
             organization_id=org_id,
             batch_id=batch_id,
             quantity=quantity,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )
@@ -361,8 +362,8 @@ async def record_pickup(
     reference_type: str = Query("delivery_task", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Record pickup of inventory."""
     from uuid import UUID
@@ -372,7 +373,7 @@ async def record_pickup(
             organization_id=org_id,
             batch_id=batch_id,
             quantity=quantity,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )
@@ -401,8 +402,8 @@ async def record_delivery(
     reference_type: str = Query("delivery_task", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Record delivery of inventory."""
     from uuid import UUID
@@ -412,7 +413,7 @@ async def record_delivery(
             organization_id=org_id,
             batch_id=batch_id,
             quantity=quantity,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )
@@ -442,8 +443,8 @@ async def record_return(
     reference_type: str = Query("return", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Record return of inventory."""
     from uuid import UUID
@@ -454,7 +455,7 @@ async def record_return(
             batch_id=batch_id,
             quantity=quantity,
             condition=condition,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )
@@ -484,8 +485,8 @@ async def adjust_quantity(
     reference_type: str = Query("adjustment", description="Reference type"),
     reference_id: str | None = Query(None, description="Reference ID"),
     service: InventoryService = Depends(get_inventory_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Adjust batch quantity."""
     from uuid import UUID
@@ -496,7 +497,7 @@ async def adjust_quantity(
             batch_id=batch_id,
             adjustment=adjustment,
             reason=reason,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reference_type=reference_type,
             reference_id=UUID(reference_id) if reference_id else None,
         )

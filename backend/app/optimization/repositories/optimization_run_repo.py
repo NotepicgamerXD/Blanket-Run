@@ -44,10 +44,18 @@ class OptimizationRunRepositoryImpl(OptimizationRunRepository):
             "time_limit_seconds": context.time_limit_seconds,
             "max_solutions": context.max_solutions,
             "filters": {
-                "category_filter": context.category_filter,
-                "location_filter": context.location_filter,
-                "priority_filter": [p.value for p in context.priority_filter] if context.priority_filter else None,
-                "needed_by_before": context.needed_by_before.isoformat() if context.needed_by_before else None,
+                "category_filter": getattr(context, "category_filter", None),
+                "location_filter": getattr(context, "location_filter", None),
+                "priority_filter": (
+                    [p.value if hasattr(p, "value") else p for p in context.priority_filter]
+                    if getattr(context, "priority_filter", None)
+                    else None
+                ),
+                "needed_by_before": (
+                    context.needed_by_before.isoformat()
+                    if getattr(context, "needed_by_before", None)
+                    else None
+                ),
             },
         }
 

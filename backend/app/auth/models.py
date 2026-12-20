@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum as PyEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
@@ -44,7 +44,7 @@ class Organization(Base):
     __tablename__ = "organizations"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -113,7 +113,7 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     # Cognito identity
@@ -176,7 +176,7 @@ class Membership(Base):
     __tablename__ = "memberships"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     user_id: Mapped[UUID] = mapped_column(

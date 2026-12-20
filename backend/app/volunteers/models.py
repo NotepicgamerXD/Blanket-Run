@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum as PyEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
@@ -76,7 +76,7 @@ class Volunteer(Base):
     __tablename__ = "volunteers"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     # Reference to Rudra's user table
@@ -191,7 +191,7 @@ class VolunteerStatusHistory(Base):
     __tablename__ = "volunteer_status_history"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     volunteer_id: Mapped[UUID] = mapped_column(

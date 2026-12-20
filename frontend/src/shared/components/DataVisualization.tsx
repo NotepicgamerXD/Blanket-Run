@@ -53,12 +53,13 @@ export function ProgressIndicator({
       <div
         className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
         role="progressbar"
+        aria-label={label || 'Completion progress'}
         aria-valuenow={value}
         aria-valuemin={0}
         aria-valuemax={safeMax}
       >
         <div
-          className={cn('h-full rounded-full transition-all duration-200', barTone)}
+          className={cn('h-full rounded-full transition-[width] duration-200', barTone)}
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -94,7 +95,7 @@ export function StackedQuantityBar({
           return (
             <div
               key={seg.label}
-              className={cn('h-full transition-all duration-200', seg.colorClass)}
+              className={cn('h-full transition-[width] duration-200', seg.colorClass)}
               style={{ width: `${width}%` }}
               title={`${seg.label}: ${formatNumber(seg.value)}${unit ? ` ${unit}` : ''}`}
             />

@@ -21,11 +21,14 @@ import {
   useToast,
 } from '@/shared/components';
 import { formatDate, formatDateTime, formatNumber } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_REQUESTS } from '@/shared/preview/previewData';
 
 export function RequestDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [sku, setSku] = useState('');
   const [name, setName] = useState('');
@@ -38,7 +41,7 @@ export function RequestDetailPage() {
   const detailQuery = useQuery({
     queryKey: ['requests', 'detail', id],
     queryFn: () => requestsApi.get(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['requests'] });
@@ -105,11 +108,16 @@ export function RequestDetailPage() {
     addItemMutation.mutate();
   };
 
-  if (detailQuery.isLoading) {
+  const previewReq = isPreviewMode
+    ? PREVIEW_REQUESTS.find((r) => r.id === id) ?? PREVIEW_REQUESTS[0]
+    : undefined;
+  const requestData = isPreviewMode ? previewReq : detailQuery.data;
+
+  if (!isPreviewMode && detailQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  if (!requestData || (!isPreviewMode && detailQuery.isError)) {
     return (
       <ErrorState
         message={detailQuery.error instanceof Error ? detailQuery.error.message : 'Request not found.'}
@@ -118,7 +126,7 @@ export function RequestDetailPage() {
     );
   }
 
-  const req = detailQuery.data;
+  const req = requestData;
   const totalRequested = req.items.reduce((s, i) => s + i.quantity_requested, 0);
   const totalFulfilled = req.items.reduce((s, i) => s + i.quantity_fulfilled, 0);
 

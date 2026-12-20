@@ -11,10 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import (
     CurrentOrganization,
     CurrentUser,
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id,
+    get_db,
+    get_organization_id,
     require_perm,
 )
 from app.storage.models import (
@@ -33,7 +34,7 @@ router = APIRouter(prefix="/storage", tags=["storage"])
 
 # Dependency injection
 async def get_storage_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> StorageService:
     """Get storage service."""
     return StorageService(session=session)
@@ -54,8 +55,8 @@ async def create_upload_url(
     content_type: str = Query(..., description="MIME content type"),
     file_size: int = Query(..., gt=0, description="File size in bytes"),
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Generate a presigned URL for direct S3 upload."""
     from uuid import UUID
@@ -63,7 +64,7 @@ async def create_upload_url(
     try:
         result = await service.create_upload_url(
             organization_id=org_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             filename=filename,
             content_type=content_type,
             file_size=file_size,
@@ -91,8 +92,8 @@ async def confirm_upload(
     file_id: UUID,
     checksum: str | None = Query(None, description="SHA256 checksum"),
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Confirm file upload and optionally verify checksum."""
     from uuid import UUID
@@ -101,7 +102,7 @@ async def confirm_upload(
         file_record = await service.confirm_upload(
             organization_id=org_id,
             file_id=file_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             checksum=checksum,
         )
         return {
@@ -127,7 +128,7 @@ async def generate_download_url(
     file_id: UUID,
     expiration: int = Query(3600, ge=60, le=86400, description="URL expiration in seconds"),
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Generate a presigned download URL."""
     try:
@@ -160,7 +161,7 @@ async def generate_download_url(
 async def get_file(
     file_id: UUID,
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get file metadata by ID."""
     file_record = await service.get_file(org_id, file_id)
@@ -203,7 +204,7 @@ async def list_files(
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     file_type: str | None = Query(None, description="Filter by file type"),
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List files for the organization."""
     from app.storage.models import StorageStatus, FileType
@@ -266,8 +267,8 @@ async def delete_file(
     file_id: UUID,
     permanent: bool = Query(False, description="Permanently delete from S3"),
     service: StorageService = Depends(get_storage_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Delete or soft-delete a file."""
     from uuid import UUID
@@ -276,7 +277,7 @@ async def delete_file(
         file_record = await service.delete_file(
             organization_id=org_id,
             file_id=file_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             permanent=permanent,
         )
         return {

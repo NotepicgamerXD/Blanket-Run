@@ -37,6 +37,11 @@ class Settings(BaseSettings):
         "http://localhost:5173"
     )
 
+    # Auth
+    auth_provider: Annotated[
+        Literal["cognito", "local"], Field(description="Authentication provider mode")
+    ] = "local"
+
     # AWS (optional for local dev, required for production)
     aws_region: Annotated[str | None, Field(description="AWS region for services")] = None
     aws_access_key_id: Annotated[str | None, Field(description="AWS access key ID")] = None

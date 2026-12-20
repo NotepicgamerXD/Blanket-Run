@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from enum import Enum as PyEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
@@ -64,7 +64,7 @@ class InventoryBatch(Base):
     __tablename__ = "inventory_batches"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     organization_id: Mapped[UUID] = mapped_column(
@@ -176,7 +176,7 @@ class InventoryMovement(Base):
     __tablename__ = "inventory_movements"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     batch_id: Mapped[UUID] = mapped_column(

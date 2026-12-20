@@ -22,6 +22,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { RequestDetail } from '@/shared/types/api';
 import { formatDate, shortUuid } from '@/shared/utils/format';
+import { PREVIEW_REQUESTS } from '@/shared/preview/previewData';
 
 const RECENT_REQUESTS_KEY = 'blanket_run_recent_requests';
 
@@ -222,16 +223,24 @@ export function RequestsPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : listQuery.data?.items ?? []}
+        rows={
+          isPreviewMode
+            ? PREVIEW_REQUESTS.filter((r) => {
+                if (statusFilter && r.status !== statusFilter) return false;
+                if (priorityFilter && r.priority !== priorityFilter) return false;
+                return true;
+              })
+            : (listQuery.data?.items ?? [])
+        }
         rowKey={(r) => r.id}
         isLoading={!isPreviewMode && listQuery.isLoading}
         error={listQuery.error instanceof Error ? listQuery.error.message : null}
         onRetry={() => listQuery.refetch()}
-        emptyTitle="No requests returned by GET /api/v1/requests/"
-        emptyDescription="Backend GET /requests/ currently returns an empty stub. Create a request or enter a Request UUID above to view line-item fulfillment."
+        emptyTitle="No shelter requests yet"
+        emptyDescription="Create a shelter request or open an existing request by UUID."
         onRowClick={(r) => navigate(`/requests/${r.id}`)}
         pagination={
-          listQuery.data
+          !isPreviewMode && listQuery.data
             ? {
                 page,
                 pageSize: listQuery.data.limit,

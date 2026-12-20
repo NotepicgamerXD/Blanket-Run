@@ -20,6 +20,8 @@ import {
   useToast,
 } from '@/shared/components';
 import { formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_DELIVERIES_DETAIL, PREVIEW_VOLUNTEERS_LIST } from '@/shared/preview/previewData';
 
 type DeliveryAction =
   | 'assign'
@@ -38,6 +40,7 @@ export function DeliveryDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [action, setAction] = useState<DeliveryAction>('assign');
   const [volunteerId, setVolunteerId] = useState('');
@@ -49,12 +52,13 @@ export function DeliveryDetailPage() {
   const taskQuery = useQuery({
     queryKey: ['deliveries', 'detail', id],
     queryFn: () => deliveriesApi.get(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const volunteersQuery = useQuery({
     queryKey: ['volunteers', 'for-assign'],
     queryFn: () => volunteersApi.list({ page: 1, page_size: 100 }),
+    enabled: !isPreviewMode,
   });
 
   const actionMutation = useMutation({
@@ -110,11 +114,16 @@ export function DeliveryDetailPage() {
     }
   };
 
-  if (taskQuery.isLoading) {
+  const previewTask = isPreviewMode
+    ? PREVIEW_DELIVERIES_DETAIL.find((t) => t.id === id) ?? PREVIEW_DELIVERIES_DETAIL[0]
+    : undefined;
+  const taskData = isPreviewMode ? previewTask : taskQuery.data;
+
+  if (!isPreviewMode && taskQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (taskQuery.isError || !taskQuery.data) {
+  if (!taskData || (!isPreviewMode && taskQuery.isError)) {
     return (
       <ErrorState
         message={taskQuery.error instanceof Error ? taskQuery.error.message : 'Delivery task not found.'}
@@ -123,7 +132,7 @@ export function DeliveryDetailPage() {
     );
   }
 
-  const t = taskQuery.data;
+  const t = taskData;
   const needsVolunteer = action === 'assign' || action === 'reassign';
   const needsQty =
     action === 'pickup' ||
@@ -226,7 +235,7 @@ export function DeliveryDetailPage() {
                         onChange={(e) => setVolunteerId(e.target.value)}
                       >
                         <option value="">Select volunteer…</option>
-                        {(volunteersQuery.data?.items ?? []).map((v) => (
+                        {(isPreviewMode ? PREVIEW_VOLUNTEERS_LIST : (volunteersQuery.data?.items ?? [])).map((v) => (
                           <option key={v.id} value={v.user_id}>
                             {v.full_name} ({v.status})
                           </option>
@@ -278,6 +287,7 @@ export function DeliveryDetailPage() {
                     <Button
                       type="submit"
                       variant={isSensitiveAction ? 'danger' : 'primary'}
+                      disabled={isPreviewMode}
                       isLoading={actionMutation.isPending}
                     >
                       Execute Action

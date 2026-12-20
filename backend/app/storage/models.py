@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum as PyEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
@@ -49,7 +49,7 @@ class StoredFile(Base):
     __tablename__ = "stored_files"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     organization_id: Mapped[UUID] = mapped_column(

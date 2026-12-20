@@ -21,7 +21,7 @@ from uuid import UUID
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.dependencies import DatabaseSession
+from app.api.dependencies import get_db
 from app.optimization.interfaces import (
     InfeasibleProblemError,
     InvalidContextError,
@@ -110,10 +110,11 @@ class OptimizationOrchestrationService:
 
         # 3. Create optimization run record (in its own transaction)
         run_id = await self.run_repo.create_run(org_id, context, triggered_by)
+        context = context.model_copy(update={"run_id": run_id, "generated_by": triggered_by})
 
         # Update status to RUNNING
         run = await self._get_run_for_update(run_id)
-        run.status = "running"
+        run.status = OptimizationRunStatus.RUNNING
         run.started_at = datetime.utcnow()
         await self.session.commit()
 
@@ -143,21 +144,20 @@ class OptimizationOrchestrationService:
             ]
 
             if allocation_dicts:
-                await self.proposal_repo.create_proposals(result.run_id, allocation_dicts)
+                await self.proposal_repo.create_proposals(run_id, allocation_dicts)
 
             # Update run with results
-            await self.run_repo.update_run_result(result.run_id, result, result.solver_status)
+            await self.run_repo.update_run_result(run_id, result, result.solver_status)
             persistence_duration = time.perf_counter() - persistence_start
 
             # Calculate total time
             total_duration = time.perf_counter() - orchestration_start
 
             return {
-                "run_id": str(result.run_id),
-                "status": result.solver_status.lower(),
-                "result": {
-                    "proposed_allocations": len(result.proposed_allocations),
-                    "total_quantity_allocated": result.total_quantity_allocated,
+                "run_id": str(run_id),
+                "status": "completed" if result.solver_status in ("OPTIMAL", "FEASIBLE") else result.solver_status.lower(),
+                "result": result,
+                "timings": {
                     "requests_fully_fulfilled": result.requests_fully_fulfilled,
                     "requests_partially_fulfilled": result.requests_partially_fulfilled,
                     "requests_unfulfilled": result.requests_unfulfilled,
@@ -205,7 +205,9 @@ class OptimizationOrchestrationService:
 
         from app.optimization.persistence.models import OptimizationRun
 
-        stmt = select(OptimizationRun).where(OptimizationRun.id == UUID(run_id))
+        stmt = select(OptimizationRun).where(
+            OptimizationRun.id == (run_id if isinstance(run_id, UUID) else UUID(run_id))
+        )
         result = await self.session.execute(stmt)
         run = result.scalar_one_or_none()
         if not run:
@@ -241,10 +243,17 @@ class OptimizationOrchestrationService:
 
 
 async def get_optimization_orchestration_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> OptimizationOrchestrationService:
     """Factory function for dependency injection."""
+    from app.inventory.service import InventoryService
+    from app.optimization.repositories.snapshot_builder import SnapshotBuilderImpl
+    from app.requests.service import RequestService
+
     return OptimizationOrchestrationService(
         session=session,
-        snapshot_builder=None,  # Uses SyntheticSnapshotBuilder by default
+        snapshot_builder=SnapshotBuilderImpl(
+            inventory_repo=InventoryService(session),
+            request_repo=RequestService(session),
+        ),
     )

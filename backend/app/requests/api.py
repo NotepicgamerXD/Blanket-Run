@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import (
     CurrentOrganization,
     CurrentUser,
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id,
+    get_db,
+    get_organization_id,
     require_perm,
 )
 from app.requests.models import (
@@ -37,7 +38,7 @@ router = APIRouter(prefix="/requests", tags=["requests"])
 
 # Dependency injection
 async def get_request_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> RequestService:
     """Get request service."""
     return RequestService(session=session)
@@ -65,11 +66,10 @@ async def create_request(
     contact_phone: str | None = Query(None, description="Contact phone"),
     contact_email: str | None = Query(None, description="Contact email"),
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Create a new request."""
-    from uuid import UUID
 
     try:
         priority_enum = RequestPriority(priority)
@@ -92,7 +92,7 @@ async def create_request(
     try:
         request = await service.create_request(
             organization_id=org_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             request_number=request_number,
             title=title,
             description=description,
@@ -125,7 +125,7 @@ async def create_request(
 async def get_request(
     request_id: UUID,
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get request by ID."""
     request = await service.get_request(org_id, request_id)
@@ -180,11 +180,13 @@ async def list_requests(
     pagination: Pagination,
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     priority: str | None = Query(None, description="Filter by priority"),
-    service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List requests for the organization."""
-    from app.requests.models import RequestStatus, RequestPriority
+    from sqlalchemy import func as sql_func
+    from sqlalchemy import select
+    from sqlalchemy.orm import selectinload
 
     status_enum = None
     if status_filter:
@@ -206,23 +208,63 @@ async def list_requests(
                 detail=f"Invalid priority: {priority}",
             )
 
-    # This is a simplified implementation - in reality you'd add pagination to the service
-    stmt = select(Request).where(Request.organization_id == org_id)
+    base_stmt = select(Request).where(Request.organization_id == org_id)
+    count_stmt = select(sql_func.count(Request.id)).where(Request.organization_id == org_id)
     if status_enum:
-        stmt = stmt.where(Request.status == status_enum)
+        base_stmt = base_stmt.where(Request.status == status_enum)
+        count_stmt = count_stmt.where(Request.status == status_enum)
     if priority_enum:
-        stmt = stmt.where(Request.priority == priority_enum)
+        base_stmt = base_stmt.where(Request.priority == priority_enum)
+        count_stmt = count_stmt.where(Request.priority == priority_enum)
 
-    from sqlalchemy import func as sql_func
-    from sqlalchemy import select
+    total = (await session.execute(count_stmt)).scalar() or 0
+    rows = (
+        await session.execute(
+            base_stmt.options(selectinload(Request.items))
+            .order_by(Request.created_at.desc())
+            .limit(pagination.limit)
+            .offset(pagination.offset)
+        )
+    ).scalars().all()
 
-    stmt = stmt.order_by(Request.created_at.desc()).limit(pagination.limit).offset(pagination.offset)
-
-    from app.core.database import get_db
-    # This would need a proper session - simplified for now
     return {
-        "items": [],
-        "total": 0,
+        "items": [
+            {
+                "id": str(r.id),
+                "request_number": r.request_number,
+                "title": r.title,
+                "description": r.description,
+                "status": r.status.value,
+                "priority": r.priority.value,
+                "needed_by": r.needed_by.isoformat() if r.needed_by else None,
+                "delivery_address": r.delivery_address,
+                "delivery_instructions": r.delivery_instructions,
+                "contact_name": r.contact_name,
+                "contact_phone": r.contact_phone,
+                "contact_email": r.contact_email,
+                "created_by": str(r.created_by),
+                "approved_by": str(r.approved_by) if r.approved_by else None,
+                "approved_at": r.approved_at.isoformat() if r.approved_at else None,
+                "items": [
+                    {
+                        "id": str(item.id),
+                        "sku": item.sku,
+                        "name": item.name,
+                        "category": item.category.value if hasattr(item.category, "value") else item.category,
+                        "unit_of_measure": item.unit_of_measure.value if hasattr(item.unit_of_measure, "value") else item.unit_of_measure,
+                        "quantity_requested": item.quantity_requested,
+                        "quantity_fulfilled": item.quantity_fulfilled,
+                        "quantity_allocated": item.quantity_allocated,
+                        "is_fulfilled": item.is_fulfilled,
+                    }
+                    for item in r.items
+                ],
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+                "updated_at": r.updated_at.isoformat() if r.updated_at else None,
+            }
+            for r in rows
+        ],
+        "total": total,
         "limit": pagination.limit,
         "offset": pagination.offset,
     }
@@ -237,17 +279,15 @@ async def list_requests(
 async def submit_request(
     request_id: UUID,
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Submit a request."""
-    from uuid import UUID
-
     try:
         request = await service.submit_request(
             organization_id=org_id,
             request_id=request_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
         )
         return {
             "request_id": str(request.id),
@@ -270,17 +310,15 @@ async def submit_request(
 async def approve_request(
     request_id: UUID,
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Approve a request."""
-    from uuid import UUID
-
     try:
         request = await service.approve_request(
             organization_id=org_id,
             request_id=request_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
         )
         return {
             "request_id": str(request.id),
@@ -305,17 +343,15 @@ async def cancel_request(
     request_id: UUID,
     reason: str = Query(..., description="Cancellation reason"),
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Cancel a request."""
-    from uuid import UUID
-
     try:
         request = await service.cancel_request(
             organization_id=org_id,
             request_id=request_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reason=reason,
         )
         return {
@@ -350,7 +386,7 @@ async def add_request_item(
     description: str | None = Query(None, description="Item description"),
     item_id: str | None = Query(None, description="Item catalog ID"),
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Add an item to a request."""
     from uuid import UUID
@@ -450,7 +486,7 @@ async def allocate_item(
     item_id: UUID,
     quantity: int = Query(..., gt=0, description="Quantity to allocate"),
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Allocate quantity to a request item."""
     try:
@@ -481,7 +517,7 @@ async def fulfill_item(
     item_id: UUID,
     quantity: int = Query(..., gt=0, description="Quantity to fulfill"),
     service: RequestService = Depends(get_request_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Fulfill quantity for a request item."""
     try:

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.donations.models import (
     Donation,
@@ -119,9 +120,13 @@ class DonationService:
 
     async def get_donation(self, organization_id: UUID, donation_id: UUID) -> Donation | None:
         """Get a donation by ID within an organization."""
-        stmt = select(Donation).where(
-            Donation.id == donation_id,
-            Donation.organization_id == organization_id,
+        stmt = (
+            select(Donation)
+            .options(selectinload(Donation.items))
+            .where(
+                Donation.id == donation_id,
+                Donation.organization_id == organization_id,
+            )
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()

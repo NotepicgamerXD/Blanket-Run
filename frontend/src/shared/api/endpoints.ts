@@ -15,6 +15,8 @@ import type {
   CreateVolunteerRequest,
   DeliveryTaskDetail,
   DeliveryTaskListItem,
+  DevLoginRequest,
+  DevLoginResponse,
   DonationDetail,
   DonationListItem,
   DownloadUrlResponse,
@@ -28,8 +30,10 @@ import type {
   OptimizationRunResultResponse,
   OptimizationRunSummary,
   OrganizationSummary,
+  PasswordLoginRequest,
   ProposalDetail,
   ReceiveDonationRequest,
+  RegisterRequest,
   RequestDetail,
   StatusHistoryEntry,
   StoredFileDetail,
@@ -61,6 +65,12 @@ export const authApi = {
     apiClient.post<SwitchOrganizationResponse>(`/auth/organizations/${orgId}/switch`),
   validateToken: (token: string) =>
     apiClient.post<ValidateTokenResponse>('/auth/validate-token', { token }),
+  devLogin: (body?: DevLoginRequest) =>
+    apiClient.post<DevLoginResponse>('/auth/dev-login', body ?? {}),
+  register: (body: RegisterRequest) =>
+    apiClient.post<DevLoginResponse>('/auth/register', body),
+  loginWithPassword: (body: PasswordLoginRequest) =>
+    apiClient.post<DevLoginResponse>('/auth/login', body),
 };
 
 // ============================================

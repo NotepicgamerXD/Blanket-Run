@@ -20,6 +20,8 @@ import {
   useToast,
 } from '@/shared/components';
 import { formatDateTime, formatNumber } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_DONATIONS_DETAIL } from '@/shared/preview/previewData';
 
 interface ReceiveRowState {
   quantity_received: number;
@@ -40,6 +42,7 @@ export function DonationDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [sku, setSku] = useState('');
   const [itemName, setItemName] = useState('');
@@ -55,7 +58,7 @@ export function DonationDetailPage() {
   const detailQuery = useQuery({
     queryKey: ['donations', 'detail', id],
     queryFn: () => donationsApi.get(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['donations'] });
@@ -126,11 +129,16 @@ export function DonationDetailPage() {
     addItemMutation.mutate();
   };
 
-  if (detailQuery.isLoading) {
+  const previewDonation = isPreviewMode
+    ? PREVIEW_DONATIONS_DETAIL.find((d) => d.id === id) ?? PREVIEW_DONATIONS_DETAIL[0]
+    : undefined;
+  const donationData = isPreviewMode ? previewDonation : detailQuery.data;
+
+  if (!isPreviewMode && detailQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  if (!donationData || (!isPreviewMode && detailQuery.isError)) {
     return (
       <ErrorState
         message={detailQuery.error instanceof Error ? detailQuery.error.message : 'Donation not found.'}
@@ -139,7 +147,7 @@ export function DonationDetailPage() {
     );
   }
 
-  const donation = detailQuery.data;
+  const donation = donationData;
   const activeStageIdx = INTAKE_STAGES.indexOf(donation.status as typeof INTAKE_STAGES[number]);
 
   return (

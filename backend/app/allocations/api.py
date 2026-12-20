@@ -27,11 +27,14 @@ from app.allocations.service import (
     RevalidationError,
 )
 from app.api.dependencies import (
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id as resolve_actor_id,
+    get_db,
+    get_organization_id,
 )
+from app.inventory.service import InventoryService
+from app.requests.service import RequestService
 from app.optimization.persistence.models import (
     OptimizationRun,
     ProposedAllocation,
@@ -46,27 +49,19 @@ router = APIRouter(prefix="/allocations", tags=["allocations"])
 # ═════════════════════════════════════════════════════════════════════════
 
 async def get_allocation_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> AllocationService:
-    """Get allocation service with synthetic repositories for testing.
-    
-    In production, this would inject Rudra's actual InventoryBatchRepository
-    and RequestRepository implementations.
-    """
-    builder = SyntheticSnapshotBuilder(inventory_count=20, request_count=10)
+    """Get allocation service wired to PostgreSQL inventory & request repositories."""
     return AllocationService(
         session=session,
-        inventory_repo=builder,
-        request_repo=builder,
+        inventory_repo=InventoryService(session),
+        request_repo=RequestService(session),
     )
 
 
-def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
-    """Extract actor ID from header (in production, from validated JWT)."""
-    if actor_id:
-        return UUID(actor_id)
-    # Default system actor for testing
-    return UUID("00000000-0000-0000-0000-000000000000")
+def get_actor_id(actor_id: UUID = Depends(resolve_actor_id)) -> UUID:
+    """Resolve acting user UUID from X-Actor-ID header or authenticated user."""
+    return actor_id
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -80,8 +75,8 @@ def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
 )
 async def get_proposal(
     proposal_id: UUID,
-    session: AsyncSession = Depends(DatabaseSession),
-    org_id: UUID = Depends(OrganizationID),
+    session: AsyncSession = Depends(get_db),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get proposal details for review."""
     stmt = (
@@ -135,7 +130,7 @@ async def approve_proposal(
     proposal_id: UUID,
     request: AllocationApproveRequest | None = None,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -179,7 +174,7 @@ async def reject_proposal(
     proposal_id: UUID,
     request: AllocationRejectRequest,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -220,7 +215,7 @@ async def reject_proposal(
 async def get_allocation(
     allocation_id: UUID,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get allocation details by ID."""
     allocation = await service.get_allocation(allocation_id)
@@ -288,7 +283,7 @@ async def approve_allocation(
     allocation_id: UUID,
     request: AllocationApproveRequest | None = None,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -337,7 +332,7 @@ async def reject_allocation(
     allocation_id: UUID,
     request: AllocationRejectRequest,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -385,7 +380,7 @@ Requires the `allocations:manage` permission.
 async def reserve_allocation(
     allocation_id: UUID,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Reserve inventory for an approved allocation."""
@@ -443,7 +438,7 @@ async def fulfill_allocation(
     allocation_id: UUID,
     quantity: int = Query(..., gt=0, description="Quantity to fulfill"),
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Record fulfillment of an allocation."""
@@ -503,7 +498,7 @@ async def cancel_allocation(
     allocation_id: UUID,
     request: AllocationCancelRequest,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -551,7 +546,7 @@ async def cancel_allocation(
 async def get_allocation_history(
     allocation_id: UUID,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get allocation status history."""
     allocation = await service.get_allocation(allocation_id)
@@ -590,7 +585,7 @@ async def list_allocations(
     pagination: Pagination,
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List allocations for the organization."""
     from app.allocations.models import AllocationListDTO, AllocationStatus
@@ -647,7 +642,7 @@ Checks inventory availability, request eligibility, and other constraints.
 async def revalidate_allocation(
     allocation_id: UUID,
     service: AllocationService = Depends(get_allocation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Revalidate an allocation."""

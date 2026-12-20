@@ -17,6 +17,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { AllocationListItem } from '@/shared/types/api';
 import { formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import { PREVIEW_ALLOCATIONS_LIST } from '@/shared/preview/previewData';
 
 export function AllocationsPage() {
   const navigate = useNavigate();
@@ -153,16 +154,20 @@ export function AllocationsPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : listQuery.data?.items ?? []}
+        rows={
+          isPreviewMode
+            ? PREVIEW_ALLOCATIONS_LIST.filter((a) => !statusFilter || a.status === statusFilter)
+            : (listQuery.data?.items ?? [])
+        }
         rowKey={(a) => a.id}
         isLoading={!isPreviewMode && listQuery.isLoading}
         error={listQuery.error instanceof Error ? listQuery.error.message : null}
         onRetry={() => listQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No allocations'}
+        emptyTitle="No allocations"
         emptyDescription="Approve a proposal from an optimization run to create an allocation."
         onRowClick={(a) => navigate(`/allocations/${a.id}`)}
         pagination={
-          listQuery.data
+          !isPreviewMode && listQuery.data
             ? {
                 page,
                 pageSize: listQuery.data.limit,

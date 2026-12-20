@@ -12,10 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.dependencies import (
     CurrentOrganization,
     CurrentUser,
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id,
+    get_db,
+    get_organization_id,
     require_perm,
 )
 from app.donations.models import (
@@ -37,7 +38,7 @@ router = APIRouter(prefix="/donations", tags=["donations"])
 
 # Dependency injection
 async def get_donation_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> DonationService:
     """Get donation service."""
     inventory_service = InventoryService(session=session)
@@ -68,11 +69,10 @@ async def create_donation(
     pickup_contact_name: str | None = Query(None, description="Pickup contact name"),
     pickup_contact_phone: str | None = Query(None, description="Pickup contact phone"),
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Create a new donation."""
-    from uuid import UUID
 
     try:
         priority_enum = DonationPriority(priority)
@@ -95,7 +95,7 @@ async def create_donation(
     try:
         donation = await service.create_donation(
             organization_id=org_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             donation_number=donation_number,
             title=title,
             description=description,
@@ -130,7 +130,7 @@ async def create_donation(
 async def get_donation(
     donation_id: UUID,
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get donation by ID."""
     donation = await service.get_donation(org_id, donation_id)
@@ -192,7 +192,7 @@ async def list_donations(
     pagination: Pagination,
     status_filter: str | None = Query(None, alias="status", description="Filter by status"),
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List donations for the organization."""
     from app.donations.models import DonationStatus
@@ -244,11 +244,10 @@ async def update_donation_status(
     donation_id: UUID,
     status: str = Query(..., description="New status"),
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Update donation status."""
-    from uuid import UUID
 
     try:
         status_enum = DonationStatus(status)
@@ -263,7 +262,7 @@ async def update_donation_status(
             organization_id=org_id,
             donation_id=donation_id,
             status=status_enum,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
         )
         return {
             "donation_id": str(donation.id),
@@ -287,17 +286,16 @@ async def cancel_donation(
     donation_id: UUID,
     reason: str = Query(..., description="Cancellation reason"),
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Cancel a donation."""
-    from uuid import UUID
 
     try:
         donation = await service.cancel_donation(
             organization_id=org_id,
             donation_id=donation_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             reason=reason,
         )
         return {
@@ -332,7 +330,7 @@ async def add_donation_item(
     description: str | None = Query(None, description="Item description"),
     item_id: str | None = Query(None, description="Item catalog ID"),
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Add an item to a donation."""
     from uuid import UUID
@@ -385,17 +383,16 @@ async def receive_donation_items(
     donation_id: UUID,
     request: ReceiveDonationRequest,
     service: DonationService = Depends(get_donation_service),
-    org_id: UUID = Depends(OrganizationID),
-    actor_id: str = Header(None, alias="X-Actor-ID"),
+    org_id: UUID = Depends(get_organization_id),
+    actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Receive and verify donated items."""
-    from uuid import UUID
 
     try:
         donation = await service.receive_donation_items(
             organization_id=org_id,
             donation_id=donation_id,
-            actor_id=UUID(actor_id) if actor_id else None,
+            actor_id=actor_id,
             items=[item.model_dump() for item in request.items],
         )
         return {

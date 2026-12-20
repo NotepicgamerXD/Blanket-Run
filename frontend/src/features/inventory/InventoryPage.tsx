@@ -23,6 +23,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { InventoryBatchSummary, InventoryMovement } from '@/shared/types/api';
 import { formatDate, formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import { PREVIEW_BATCHES_SUMMARY, PREVIEW_MOVEMENTS } from '@/shared/preview/previewData';
 
 function ExpiryBadge({ dateStr, nowMs }: { dateStr: string | null; nowMs: number }) {
   if (!dateStr) return <span className="text-xs text-ink-muted">No expiry</span>;
@@ -78,26 +79,37 @@ export function InventoryPage() {
   });
 
   const filteredBatches = useMemo(() => {
-    const items = batchesQuery.data?.items ?? [];
+    const source = isPreviewMode
+      ? PREVIEW_BATCHES_SUMMARY.filter((b) => {
+          if (statusFilter && b.status !== statusFilter) return false;
+          if (
+            locationFilter.trim() &&
+            !(b.location?.toLowerCase().includes(locationFilter.trim().toLowerCase()) ?? false)
+          ) {
+            return false;
+          }
+          return true;
+        })
+      : (batchesQuery.data?.items ?? []);
     const q = search.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter(
+    if (!q) return source;
+    return source.filter(
       (b) =>
         b.sku.toLowerCase().includes(q) ||
         b.name.toLowerCase().includes(q) ||
         b.category.toLowerCase().includes(q),
     );
-  }, [batchesQuery.data, search]);
+  }, [batchesQuery.data, isPreviewMode, locationFilter, search, statusFilter]);
 
   const pageTotals = useMemo(() => {
-    const items = batchesQuery.data?.items ?? [];
+    const items = isPreviewMode ? PREVIEW_BATCHES_SUMMARY : (batchesQuery.data?.items ?? []);
     return {
       available: items.reduce((s, b) => s + b.quantity_available, 0),
       reserved: items.reduce((s, b) => s + b.quantity_reserved, 0),
       inTransit: items.reduce((s, b) => s + b.quantity_in_transit, 0),
       delivered: items.reduce((s, b) => s + b.quantity_delivered, 0),
     };
-  }, [batchesQuery.data]);
+  }, [batchesQuery.data, isPreviewMode]);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -241,7 +253,7 @@ export function InventoryPage() {
         }
       />
 
-      {!isPreviewMode && (batchesQuery.data?.items.length ?? 0) > 0 && (
+      {(isPreviewMode || (batchesQuery.data?.items.length ?? 0) > 0) && (
         <SectionPanel title="Current Page Stock Distribution">
           <StackedQuantityBar
             total={
@@ -298,20 +310,16 @@ export function InventoryPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : filteredBatches}
+        rows={filteredBatches}
         rowKey={(row) => row.id}
         isLoading={!isPreviewMode && batchesQuery.isLoading}
         error={batchesQuery.error instanceof Error ? batchesQuery.error.message : null}
         onRetry={() => batchesQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No inventory batches'}
-        emptyDescription={
-          isPreviewMode
-            ? 'Authenticate with Cognito to manage warehouse batches.'
-            : 'Create a batch directly or verify an incoming donation to populate stock.'
-        }
+        emptyTitle="No inventory batches"
+        emptyDescription="Create a batch directly or verify an incoming donation to populate stock."
         onRowClick={(row) => navigate(`/inventory/${row.id}`)}
         pagination={
-          batchesQuery.data
+          !isPreviewMode && batchesQuery.data
             ? {
                 page,
                 pageSize: batchesQuery.data.limit,
@@ -325,7 +333,7 @@ export function InventoryPage() {
       <SectionPanel title="Recent Organization Movements" description="Latest stock transitions across all batches.">
         <DataTable
           columns={movementColumns}
-          rows={isPreviewMode ? [] : movementsQuery.data ?? []}
+          rows={isPreviewMode ? PREVIEW_MOVEMENTS : (movementsQuery.data ?? [])}
           rowKey={(m) => m.id}
           isLoading={!isPreviewMode && movementsQuery.isLoading}
           emptyTitle="No movements recorded"

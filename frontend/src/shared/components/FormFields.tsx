@@ -2,7 +2,7 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTML
 import { cn } from '@/shared/utils/cn';
 
 const BASE_INPUT =
-  'w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/15 disabled:bg-surface-muted disabled:text-ink-muted';
+  'w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle transition-colors duration-150 focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-600/15 disabled:bg-surface-muted disabled:text-ink-muted touch-manipulation scroll-mt-20';
 
 export function Field({
   label,
@@ -68,7 +68,7 @@ export function Select({
     <select
       className={cn(
         BASE_INPUT,
-        'h-9',
+        'h-9 cursor-pointer bg-surface text-ink',
         error && 'border-danger-600 focus:border-danger-600 focus:ring-danger-600/15',
         className,
       )}

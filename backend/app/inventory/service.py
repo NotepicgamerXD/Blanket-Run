@@ -681,6 +681,37 @@ class InventoryService(InventoryBatchRepository, InventoryMovementRepository):
     # Movement Queries (Repository Interface Implementation)
     # ═══════════════════════════════════════════════════════════════════════
 
+    async def list_batches(
+        self,
+        organization_id: UUID,
+        *,
+        status: InventoryBatchStatus | None = None,
+        location: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[InventoryBatch]:
+        """List inventory batches for an organization with optional filters."""
+        stmt = select(InventoryBatch).where(InventoryBatch.organization_id == organization_id)
+        if status:
+            stmt = stmt.where(InventoryBatch.status == status)
+        if location:
+            stmt = stmt.where(InventoryBatch.location.ilike(f"%{location}%"))
+        stmt = stmt.order_by(InventoryBatch.created_at.desc()).limit(limit).offset(offset)
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def get_batch_movements(
+        self, batch_id: UUID, limit: int = 100
+    ) -> Sequence[InventoryMovement]:
+        """Alias for get_for_batch used by inventory API routes."""
+        return await self.get_for_batch(batch_id, limit=limit)
+
+    async def get_organization_movements(
+        self, organization_id: UUID, limit: int = 1000
+    ) -> Sequence[InventoryMovement]:
+        """Alias for get_for_organization used by inventory API routes."""
+        return await self.get_for_organization(organization_id, limit=limit)
+
     async def get_for_batch(
         self, batch_id: UUID, *, limit: int = 100
     ) -> Sequence[InventoryMovement]:

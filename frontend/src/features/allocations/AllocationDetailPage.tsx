@@ -21,6 +21,8 @@ import {
   useToast,
 } from '@/shared/components';
 import { formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_ALLOCATIONS_DETAIL } from '@/shared/preview/previewData';
 
 const ALLOCATION_STAGES = [
   AllocationStatus.PROPOSED,
@@ -34,6 +36,7 @@ export function AllocationDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [fulfillQty, setFulfillQty] = useState('1');
   const [reasonModal, setReasonModal] = useState<'reject' | 'cancel' | null>(null);
@@ -44,7 +47,7 @@ export function AllocationDetailPage() {
   const detailQuery = useQuery({
     queryKey: ['allocations', 'detail', id],
     queryFn: () => allocationsApi.get(id),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && !isPreviewMode,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['allocations'] });
@@ -123,11 +126,16 @@ export function AllocationDetailPage() {
       toast.error('Could not create delivery task', err instanceof Error ? err.message : undefined),
   });
 
-  if (detailQuery.isLoading) {
+  const previewAlloc = isPreviewMode
+    ? PREVIEW_ALLOCATIONS_DETAIL.find((a) => a.id === id) ?? PREVIEW_ALLOCATIONS_DETAIL[0]
+    : undefined;
+  const allocData = isPreviewMode ? previewAlloc : detailQuery.data;
+
+  if (!isPreviewMode && detailQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (detailQuery.isError || !detailQuery.data) {
+  if (!allocData || (!isPreviewMode && detailQuery.isError)) {
     return (
       <ErrorState
         message={detailQuery.error instanceof Error ? detailQuery.error.message : 'Allocation not found.'}
@@ -136,7 +144,7 @@ export function AllocationDetailPage() {
     );
   }
 
-  const a = detailQuery.data;
+  const a = allocData;
   const stageIdx =
     a.status === AllocationStatus.PARTIALLY_FULFILLED
       ? 2

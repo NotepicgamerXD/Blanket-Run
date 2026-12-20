@@ -22,6 +22,14 @@ export function isCognitoConfigured(): boolean {
 }
 
 export async function buildCognitoLoginUrl(): Promise<string> {
+  return buildCognitoHostedUrl('login');
+}
+
+export async function buildCognitoSignupUrl(): Promise<string> {
+  return buildCognitoHostedUrl('signup');
+}
+
+async function buildCognitoHostedUrl(mode: 'login' | 'signup'): Promise<string> {
   const { codeVerifier, codeChallenge } = await generatePKCE();
   const state = generateRandomState();
 
@@ -38,7 +46,7 @@ export async function buildCognitoLoginUrl(): Promise<string> {
     state,
   });
 
-  return `https://${AUTH_DOMAIN}/login?${params.toString()}`;
+  return `https://${AUTH_DOMAIN}/${mode}?${params.toString()}`;
 }
 
 export function buildCognitoLogoutUrl(): string {

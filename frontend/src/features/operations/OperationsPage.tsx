@@ -19,6 +19,7 @@ import {
   healthApi,
   inventoryApi,
   optimizationApi,
+  requestsApi,
   volunteersApi,
 } from '@/shared/api/endpoints';
 import {
@@ -39,6 +40,16 @@ import {
 } from '@/shared/components';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { formatDate, formatDateTime, formatNumber, shortUuid } from '@/shared/utils/format';
+import {
+  PREVIEW_ALLOCATIONS_LIST,
+  PREVIEW_BATCHES_SUMMARY,
+  PREVIEW_DELIVERIES_LIST,
+  PREVIEW_DONATIONS_LIST,
+  PREVIEW_HEALTH,
+  PREVIEW_OPT_RUNS,
+  PREVIEW_REQUESTS,
+  PREVIEW_VOLUNTEERS_LIST,
+} from '@/shared/preview/previewData';
 
 export function OperationsPage() {
   const { user, activeOrganizationId, isPreviewMode } = useAuth();
@@ -48,6 +59,7 @@ export function OperationsPage() {
     queryKey: ['health'],
     queryFn: healthApi.get,
     retry: false,
+    enabled: !isPreviewMode,
   });
 
   const donationsQuery = useQuery({
@@ -86,12 +98,18 @@ export function OperationsPage() {
     enabled: !isPreviewMode,
   });
 
+  const requestsQuery = useQuery({
+    queryKey: ['requests', activeOrganizationId, 'cmd'],
+    queryFn: () => requestsApi.list({ page: 1, page_size: 100 }),
+    enabled: !isPreviewMode,
+  });
+
   const metrics = useMemo(() => {
-    const batches = batchesQuery.data?.items ?? [];
-    const donations = donationsQuery.data?.items ?? [];
-    const allocations = allocationsQuery.data?.items ?? [];
-    const deliveries = deliveriesQuery.data?.items ?? [];
-    const volunteers = volunteersQuery.data?.items ?? [];
+    const batches = isPreviewMode ? PREVIEW_BATCHES_SUMMARY : (batchesQuery.data?.items ?? []);
+    const donations = isPreviewMode ? PREVIEW_DONATIONS_LIST : (donationsQuery.data?.items ?? []);
+    const allocations = isPreviewMode ? PREVIEW_ALLOCATIONS_LIST : (allocationsQuery.data?.items ?? []);
+    const deliveries = isPreviewMode ? PREVIEW_DELIVERIES_LIST : (deliveriesQuery.data?.items ?? []);
+    const volunteers = isPreviewMode ? PREVIEW_VOLUNTEERS_LIST : (volunteersQuery.data?.items ?? []);
 
     const totalAvailable = batches.reduce((s, b) => s + b.quantity_available, 0);
     const totalReserved = batches.reduce((s, b) => s + b.quantity_reserved, 0);
@@ -179,9 +197,16 @@ export function OperationsPage() {
     batchesQuery.data,
     deliveriesQuery.data,
     donationsQuery.data,
+    isPreviewMode,
     nowMs,
     volunteersQuery.data,
   ]);
+
+  const effectiveHealth = isPreviewMode ? PREVIEW_HEALTH : healthQuery.data;
+  const effectiveRuns = isPreviewMode ? PREVIEW_OPT_RUNS : (runsQuery.data ?? []);
+  const effectiveRequests = isPreviewMode ? PREVIEW_REQUESTS : (requestsQuery.data?.items ?? []);
+  const effectiveBatchTotal = isPreviewMode ? PREVIEW_BATCHES_SUMMARY.length : (batchesQuery.data?.total ?? 0);
+  const effectiveRequestTotal = isPreviewMode ? PREVIEW_REQUESTS.length : (requestsQuery.data?.total ?? 0);
 
   const refreshAll = () => {
     healthQuery.refetch();
@@ -192,6 +217,7 @@ export function OperationsPage() {
       deliveriesQuery.refetch();
       volunteersQuery.refetch();
       runsQuery.refetch();
+      requestsQuery.refetch();
     }
   };
 
@@ -224,30 +250,32 @@ export function OperationsPage() {
         <div className="flex flex-wrap items-center gap-4 text-xs">
           <div className="flex items-center gap-2">
             <span className="font-medium text-ink-muted">API Health</span>
-            {healthQuery.isLoading ? (
+            {!isPreviewMode && healthQuery.isLoading ? (
               <span className="text-ink-muted">Checking…</span>
-            ) : healthQuery.isError ? (
+            ) : !isPreviewMode && healthQuery.isError ? (
               <StatusBadge value="failed" />
             ) : (
-              <StatusBadge value={healthQuery.data?.status === 'healthy' ? 'active' : 'pending'} />
+              <StatusBadge
+                value={effectiveHealth?.status.startsWith('healthy') ? 'active' : 'pending'}
+              />
             )}
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-ink-muted">Database:</span>
             <span className="font-mono font-medium text-ink">
-              {healthQuery.data?.database ?? (healthQuery.isError ? 'unreachable' : '—')}
+              {effectiveHealth?.database ?? (!isPreviewMode && healthQuery.isError ? 'unreachable' : '—')}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-ink-muted">Active Volunteers Ready:</span>
             <span className="font-mono font-semibold text-ink">
-              {isPreviewMode ? '—' : formatNumber(metrics.activeVolunteers)}
+              {formatNumber(metrics.activeVolunteers)}
             </span>
           </div>
         </div>
         <span className="text-xs text-ink-muted">
           {isPreviewMode
-            ? 'Preview mode: metrics disabled until authenticated with Cognito JWT.'
+            ? 'Offline Preview Mode: displaying sample operational dataset (read-only).'
             : 'Metrics aggregated from live /api/v1 endpoints (up to 100 latest records per domain).'}
         </span>
       </div>
@@ -260,8 +288,7 @@ export function OperationsPage() {
           unit="units"
           tone="teal"
           isLoading={!isPreviewMode && batchesQuery.isLoading}
-          unavailable={isPreviewMode}
-          hint={`${formatNumber(batchesQuery.data?.total ?? 0)} total batches`}
+          hint={`${formatNumber(effectiveBatchTotal)} total batches`}
           icon={<Boxes className="h-4 w-4" />}
         />
         <MetricCard
@@ -269,7 +296,6 @@ export function OperationsPage() {
           value={formatNumber(metrics.pendingDonations.length)}
           tone="primary"
           isLoading={!isPreviewMode && donationsQuery.isLoading}
-          unavailable={isPreviewMode}
           hint="Pending, scheduled, or in-transit"
           icon={<HeartHandshake className="h-4 w-4" />}
         />
@@ -278,7 +304,6 @@ export function OperationsPage() {
           value={formatNumber(metrics.pendingApprovals.length)}
           tone="warning"
           isLoading={!isPreviewMode && allocationsQuery.isLoading}
-          unavailable={isPreviewMode}
           hint="Proposed or awaiting reservation"
           icon={<GitPullRequest className="h-4 w-4" />}
         />
@@ -287,7 +312,6 @@ export function OperationsPage() {
           value={formatNumber(metrics.activeDeliveries.length)}
           tone="primary"
           isLoading={!isPreviewMode && deliveriesQuery.isLoading}
-          unavailable={isPreviewMode}
           hint={
             metrics.deliveryExceptions.length > 0
               ? `${metrics.deliveryExceptions.length} require attention`
@@ -297,65 +321,66 @@ export function OperationsPage() {
         />
         <MetricCard
           label="Active Shelter Requests"
-          value="—"
-          unavailable
-          hint="Backend GET /requests/ currently returns an empty stub; use Requests lookup by ID."
+          value={formatNumber(
+            effectiveRequests.filter(
+              (r) => r.status !== 'fulfilled' && r.status !== 'cancelled' && r.status !== 'expired',
+            ).length,
+          )}
+          tone="primary"
+          isLoading={!isPreviewMode && requestsQuery.isLoading}
+          hint={`${formatNumber(effectiveRequestTotal)} total shelter requests`}
           icon={<ClipboardList className="h-4 w-4" />}
         />
       </div>
 
       {/* Warehouse Allocation Posture */}
-      {!isPreviewMode && (
-        <SectionPanel
-          title="Warehouse Stock Distribution"
-          description="Real-time split across available, reserved, in-transit, and delivered stock."
-          actions={
-            <Link to="/inventory" className="text-xs font-medium text-primary-600 hover:underline">
-              Open Warehouse →
-            </Link>
+      <SectionPanel
+        title="Warehouse Stock Distribution"
+        description="Real-time split across available, reserved, in-transit, and delivered stock."
+        actions={
+          <Link to="/inventory" className="text-xs font-medium text-primary-600 hover:underline">
+            Open Warehouse →
+          </Link>
+        }
+      >
+        <StackedQuantityBar
+          total={
+            metrics.totalAvailable +
+            metrics.totalReserved +
+            metrics.totalInTransit +
+            metrics.totalDelivered
           }
-        >
-          <StackedQuantityBar
-            total={
-              metrics.totalAvailable +
-              metrics.totalReserved +
-              metrics.totalInTransit +
-              metrics.totalDelivered
-            }
-            unit="units"
-            segments={[
-              { label: 'Available', value: metrics.totalAvailable, colorClass: 'bg-teal-600' },
-              { label: 'Reserved', value: metrics.totalReserved, colorClass: 'bg-primary-600' },
-              { label: 'In Transit', value: metrics.totalInTransit, colorClass: 'bg-warning-600' },
-              { label: 'Delivered', value: metrics.totalDelivered, colorClass: 'bg-success-600' },
-            ]}
-          />
-        </SectionPanel>
-      )}
+          unit="units"
+          segments={[
+            { label: 'Available', value: metrics.totalAvailable, colorClass: 'bg-teal-600' },
+            { label: 'Reserved', value: metrics.totalReserved, colorClass: 'bg-primary-600' },
+            { label: 'In Transit', value: metrics.totalInTransit, colorClass: 'bg-warning-600' },
+            { label: 'Delivered', value: metrics.totalDelivered, colorClass: 'bg-success-600' },
+          ]}
+        />
+      </SectionPanel>
 
       {/* Charts Row */}
-      {!isPreviewMode && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <SectionPanel title="Available Stock by Category">
-            <HorizontalBarChart
-              title="Available inventory units"
-              unit="units"
-              data={metrics.availableByCategory}
-              isLoading={batchesQuery.isLoading}
-              emptyMessage="No available inventory batches recorded."
-            />
-          </SectionPanel>
-          <SectionPanel title="Delivery Task Status Breakdown">
-            <HorizontalBarChart
-              title="Tasks by lifecycle state"
-              unit="tasks"
-              data={metrics.deliveryBreakdown}
-              isLoading={deliveriesQuery.isLoading}
-              emptyMessage="No delivery tasks recorded."
-            />
-          </SectionPanel>
-        </div>
-      )}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SectionPanel title="Available Stock by Category">
+          <HorizontalBarChart
+            title="Available inventory units"
+            unit="units"
+            data={metrics.availableByCategory}
+            isLoading={!isPreviewMode && batchesQuery.isLoading}
+            emptyMessage="No available inventory batches recorded."
+          />
+        </SectionPanel>
+        <SectionPanel title="Delivery Task Status Breakdown">
+          <HorizontalBarChart
+            title="Tasks by lifecycle state"
+            unit="tasks"
+            data={metrics.deliveryBreakdown}
+            isLoading={!isPreviewMode && deliveriesQuery.isLoading}
+            emptyMessage="No delivery tasks recorded."
+          />
+        </SectionPanel>
+      </div>
 
       {/* Action Queues: Exceptions + Pending Intake + Pending Approvals */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -368,9 +393,7 @@ export function OperationsPage() {
             </Link>
           }
         >
-          {isPreviewMode ? (
-            <p className="text-xs text-ink-muted">Sign in with Cognito JWT to inspect live queues.</p>
-          ) : metrics.deliveryExceptions.length === 0 && metrics.attentionBatches.length === 0 ? (
+          {metrics.deliveryExceptions.length === 0 && metrics.attentionBatches.length === 0 ? (
             <p className="text-xs text-ink-muted">No delivery exceptions or expiring batches detected.</p>
           ) : (
             <div className="divide-y divide-border -my-2">
@@ -416,9 +439,7 @@ export function OperationsPage() {
             </Link>
           }
         >
-          {isPreviewMode ? (
-            <p className="text-xs text-ink-muted">Sign in with Cognito JWT to inspect live queues.</p>
-          ) : metrics.pendingDonations.length === 0 && (runsQuery.data?.length ?? 0) === 0 ? (
+          {metrics.pendingDonations.length === 0 && effectiveRuns.length === 0 ? (
             <p className="text-xs text-ink-muted">No pending intake donations or recent runs.</p>
           ) : (
             <div className="divide-y divide-border -my-2">
@@ -438,7 +459,7 @@ export function OperationsPage() {
                   </div>
                 </Link>
               ))}
-              {(runsQuery.data ?? []).slice(0, 3).map((r) => (
+              {effectiveRuns.slice(0, 3).map((r) => (
                 <Link
                   key={r.id}
                   to={`/optimization/${r.id}`}

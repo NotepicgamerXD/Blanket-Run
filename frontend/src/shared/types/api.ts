@@ -78,6 +78,36 @@ export interface ValidateTokenResponse {
   permissions: string[];
 }
 
+export interface DevLoginRequest {
+  email?: string;
+  full_name?: string;
+  role?: MembershipRole;
+}
+
+export interface RegisterRequest {
+  email: string;
+  full_name: string;
+  password: string;
+  organization_name?: string;
+  role?: MembershipRole;
+}
+
+export interface PasswordLoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface DevLoginResponse {
+  access_token: string;
+  token_type: string;
+  user_id: string;
+  email: string;
+  full_name: string;
+  organization_id: string;
+  organization_name: string;
+  role: MembershipRole;
+}
+
 // ============================================
 // Donations (/donations*)
 // ============================================

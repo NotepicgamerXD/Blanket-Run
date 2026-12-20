@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { VolunteerListItem } from '@/shared/types/api';
 import { formatDateTime } from '@/shared/utils/format';
+import { PREVIEW_VOLUNTEERS_LIST } from '@/shared/preview/previewData';
 
 export function VolunteersPage() {
   const navigate = useNavigate();
@@ -228,16 +229,25 @@ export function VolunteersPage() {
 
       <DataTable
         columns={columns}
-        rows={isPreviewMode ? [] : listQuery.data?.items ?? []}
+        rows={
+          isPreviewMode
+            ? PREVIEW_VOLUNTEERS_LIST.filter((v) => {
+                if (statusFilter && v.status !== statusFilter) return false;
+                if (availabilityFilter === 'true' && !v.is_available) return false;
+                if (availabilityFilter === 'false' && v.is_available) return false;
+                return true;
+              })
+            : (listQuery.data?.items ?? [])
+        }
         rowKey={(v) => v.id}
         isLoading={!isPreviewMode && listQuery.isLoading}
         error={listQuery.error instanceof Error ? listQuery.error.message : null}
         onRetry={() => listQuery.refetch()}
-        emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No volunteers registered'}
+        emptyTitle="No volunteers registered"
         emptyDescription="Create a volunteer profile linked to a user UUID."
         onRowClick={(v) => navigate(`/volunteers/${v.id}`)}
         pagination={
-          listQuery.data
+          !isPreviewMode && listQuery.data
             ? {
                 page,
                 pageSize: listQuery.data.limit,

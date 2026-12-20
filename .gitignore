@@ -26,7 +26,8 @@ build/
 Thumbs.db
 
 # Local storage
-storage/
+/storage/
+/backend/storage/
 test_storage/
 
 # Logs

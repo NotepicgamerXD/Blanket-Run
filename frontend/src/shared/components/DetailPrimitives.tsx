@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import { formatDateTime, shortUuid } from '@/shared/utils/format';
@@ -67,7 +67,7 @@ export function Timeline({
               )}
               <StatusBadge value={entry.to_status} />
             </div>
-            <time className="font-mono text-[11px] text-ink-muted">
+            <time className="font-mono text-[11px] tabular-nums text-ink-muted">
               {formatDateTime(entry.created_at)}
             </time>
           </div>
@@ -99,45 +99,66 @@ export function ResponsiveDrawer({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const titleId = useId();
+  const descId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      panel.focus();
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      prevFocus?.focus?.();
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-navy-950/45"
+      className="fixed inset-0 z-50 flex justify-end bg-navy-950/45 overscroll-contain backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="drawer-title"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descId : undefined}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-lg flex-col border-l border-border bg-surface shadow-lg">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="flex h-full w-full max-w-lg flex-col border-l border-border bg-surface shadow-xl focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-          <div>
-            <h2 id="drawer-title" className="text-base font-semibold text-ink">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-base font-semibold text-ink">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-xs text-ink-muted">{description}</p>}
+            {description && (
+              <p id={descId} className="mt-0.5 text-xs text-ink-muted">
+                {description}
+              </p>
+            )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md p-1 text-ink-muted hover:bg-surface-muted hover:text-ink"
+            className="rounded-md p-1 text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors cursor-pointer touch-manipulation"
             aria-label="Close drawer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-5">{children}</div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
       </div>
     </div>
   );

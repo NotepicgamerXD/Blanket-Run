@@ -8,6 +8,7 @@ from uuid import UUID
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.requests.models import (
     Request,
@@ -125,9 +126,13 @@ class RequestService(RequestRepository):
 
     async def get_request(self, organization_id: UUID, request_id: UUID) -> Request | None:
         """Get a request by ID within an organization."""
-        stmt = select(Request).where(
-            Request.id == request_id,
-            Request.organization_id == organization_id,
+        stmt = (
+            select(Request)
+            .options(selectinload(Request.items))
+            .where(
+                Request.id == request_id,
+                Request.organization_id == organization_id,
+            )
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
@@ -493,6 +498,7 @@ class RequestService(RequestRepository):
             stmt = stmt.where(Request.status.in_(statuses))
         else:
             stmt = stmt.where(Request.status.in_([
+                RequestStatus.SUBMITTED,
                 RequestStatus.APPROVED,
                 RequestStatus.PARTIALLY_FULFILLED,
             ]))

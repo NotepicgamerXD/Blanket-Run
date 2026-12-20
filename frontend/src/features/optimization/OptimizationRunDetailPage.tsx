@@ -20,25 +20,28 @@ import {
 } from '@/shared/components';
 import type { OptimizationProposedAllocation } from '@/shared/types/api';
 import { formatDateTime, formatNumber, formatPercent, shortUuid } from '@/shared/utils/format';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { PREVIEW_OPT_RUN_DETAIL, PREVIEW_OPT_RUN_RESULT } from '@/shared/preview/previewData';
 
 export function OptimizationRunDetailPage() {
   const { runId = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { isPreviewMode } = useAuth();
 
   const [rejectProposalId, setRejectProposalId] = useState<string | null>(null);
 
   const runQuery = useQuery({
     queryKey: ['optimization', 'run', runId],
     queryFn: () => optimizationApi.getRun(runId),
-    enabled: Boolean(runId),
+    enabled: Boolean(runId) && !isPreviewMode,
   });
 
   const resultQuery = useQuery({
     queryKey: ['optimization', 'result', runId],
     queryFn: () => optimizationApi.getResult(runId),
-    enabled: Boolean(runId),
+    enabled: Boolean(runId) && !isPreviewMode,
     retry: false,
   });
 
@@ -63,11 +66,14 @@ export function OptimizationRunDetailPage() {
     onError: (err) => toast.error('Reject failed', err instanceof Error ? err.message : undefined),
   });
 
-  if (runQuery.isLoading) {
+  const runData = isPreviewMode ? PREVIEW_OPT_RUN_DETAIL : runQuery.data;
+  const resultData = isPreviewMode ? PREVIEW_OPT_RUN_RESULT : resultQuery.data;
+
+  if (!isPreviewMode && runQuery.isLoading) {
     return <LoadingSkeleton rows={6} />;
   }
 
-  if (runQuery.isError || !runQuery.data) {
+  if (!runData || (!isPreviewMode && runQuery.isError)) {
     return (
       <ErrorState
         message={runQuery.error instanceof Error ? runQuery.error.message : 'Optimization run not found.'}
@@ -76,8 +82,8 @@ export function OptimizationRunDetailPage() {
     );
   }
 
-  const run = runQuery.data;
-  const proposals = resultQuery.data?.proposed_allocations ?? [];
+  const run = runData;
+  const proposals = resultData?.proposed_allocations ?? [];
   const inputSummary = (run.input_summary ?? {}) as Record<string, unknown>;
   const solverConfig = (run.solver_config ?? {}) as Record<string, unknown>;
 
@@ -153,6 +159,7 @@ export function OptimizationRunDetailPage() {
             <Button
               size="sm"
               variant="primary"
+              disabled={isPreviewMode}
               isLoading={approveMutation.isPending}
               onClick={() => approveMutation.mutate(p.id!)}
               icon={<Check className="h-3.5 w-3.5" />}
@@ -162,6 +169,7 @@ export function OptimizationRunDetailPage() {
             <Button
               size="sm"
               variant="outline"
+              disabled={isPreviewMode}
               onClick={() => setRejectProposalId(p.id!)}
               icon={<X className="h-3.5 w-3.5" />}
             >

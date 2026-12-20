@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id as resolve_actor_id,
+    get_db,
+    get_organization_id,
 )
 from app.deliveries.models import (
     DeliveryAssignRequest,
@@ -44,18 +45,15 @@ router = APIRouter(prefix="/deliveries", tags=["deliveries"])
 
 # Dependency injection
 async def get_delivery_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> DeliveryService:
     """Get delivery service."""
     return DeliveryService(session=session)
 
 
-def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
-    """Extract actor ID from header (in production, from validated JWT)."""
-    if actor_id:
-        return UUID(actor_id)
-    # Default system actor for testing
-    return UUID("00000000-0000-0000-0000-000000000000")
+def get_actor_id(actor_id: UUID = Depends(resolve_actor_id)) -> UUID:
+    """Resolve acting user UUID from X-Actor-ID header or authenticated user."""
+    return actor_id
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -71,7 +69,7 @@ def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
 async def create_delivery(
     request: DeliveryTaskCreateRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Create a delivery task from an allocation."""
@@ -121,7 +119,7 @@ async def create_delivery(
 async def get_delivery(
     task_id: UUID,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get delivery task by ID."""
     task = await service.get_task(task_id)
@@ -206,7 +204,7 @@ async def list_deliveries(
     volunteer_id: UUID | None = Query(None, description="Filter by volunteer"),
     allocation_id: UUID | None = Query(None, description="Filter by allocation"),
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List delivery tasks for the organization."""
     from app.deliveries.models import DeliveryStatus
@@ -267,7 +265,7 @@ async def assign_volunteer(
     task_id: UUID,
     request: DeliveryAssignRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -318,7 +316,7 @@ async def accept_reject_assignment(
     task_id: UUID,
     request: DeliveryAcceptRejectRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -369,7 +367,7 @@ async def confirm_pickup(
     task_id: UUID,
     request: DeliveryPickupRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -429,7 +427,7 @@ async def confirm_delivery(
     task_id: UUID,
     request: DeliveryConfirmRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -484,7 +482,7 @@ async def report_failure(
     task_id: UUID,
     request: DeliveryFailRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -536,7 +534,7 @@ async def report_discrepancy(
     task_id: UUID,
     request: DeliveryDiscrepancyRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -586,7 +584,7 @@ async def initiate_return(
     task_id: UUID,
     request: DeliveryReturnRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -636,7 +634,7 @@ async def confirm_return(
     task_id: UUID,
     request: DeliveryReturnConfirmRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -692,7 +690,7 @@ async def reassign_volunteer(
     task_id: UUID,
     request: DeliveryReassignRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -743,7 +741,7 @@ async def cancel_task(
     task_id: UUID,
     request: DeliveryCancelRequest,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -790,7 +788,7 @@ async def cancel_task(
 async def get_task_history(
     task_id: UUID,
     service: DeliveryService = Depends(get_delivery_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get delivery task status history."""
     task = await service.get_task(task_id)

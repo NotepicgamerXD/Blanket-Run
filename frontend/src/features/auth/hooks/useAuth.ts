@@ -2,11 +2,12 @@ import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '@/shared/api/endpoints';
-import { PortalMode } from '@/shared/constants/enums';
+import { MembershipRole, PortalMode } from '@/shared/constants/enums';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import {
   buildCognitoLoginUrl,
   buildCognitoLogoutUrl,
+  buildCognitoSignupUrl,
   isCognitoConfigured,
 } from '@/features/auth/services/cognito';
 
@@ -39,11 +40,70 @@ export function useAuth() {
     [loadProfileAndOrgs, navigate, store],
   );
 
+  const signInWithDev = useCallback(
+    async (params?: { email?: string; full_name?: string; role?: MembershipRole }) => {
+      const res = await authApi.devLogin(params);
+      store.setTokens(res.access_token);
+      try {
+        await loadProfileAndOrgs();
+        navigate('/');
+      } catch (err) {
+        store.logout();
+        throw err;
+      }
+    },
+    [loadProfileAndOrgs, navigate, store],
+  );
+
+  const signInWithPassword = useCallback(
+    async (email: string, password: string) => {
+      const res = await authApi.loginWithPassword({ email, password });
+      store.setTokens(res.access_token);
+      try {
+        await loadProfileAndOrgs();
+        navigate('/');
+      } catch (err) {
+        store.logout();
+        throw err;
+      }
+    },
+    [loadProfileAndOrgs, navigate, store],
+  );
+
+  const registerAccount = useCallback(
+    async (params: {
+      email: string;
+      full_name: string;
+      password: string;
+      organization_name?: string;
+      role?: MembershipRole;
+    }) => {
+      const res = await authApi.register(params);
+      store.setTokens(res.access_token);
+      try {
+        await loadProfileAndOrgs();
+        navigate('/');
+      } catch (err) {
+        store.logout();
+        throw err;
+      }
+    },
+    [loadProfileAndOrgs, navigate, store],
+  );
+
   const signInWithCognito = useCallback(async () => {
     if (!isCognitoConfigured()) {
       throw new Error('Cognito environment variables are not configured in frontend/.env.local.');
     }
     const url = await buildCognitoLoginUrl();
+    window.location.href = url;
+  }, []);
+
+  const signUpWithCognito = useCallback(async () => {
+    if (!isCognitoConfigured()) {
+      throw new Error('Cognito environment variables are not configured in frontend/.env.local.');
+    }
+    const url = await buildCognitoSignupUrl();
     window.location.href = url;
   }, []);
 
@@ -81,8 +141,12 @@ export function useAuth() {
     ...store,
     cognitoConfigured: isCognitoConfigured(),
     loadProfileAndOrgs,
+    signInWithDev,
+    signInWithPassword,
+    registerAccount,
     signInWithToken,
     signInWithCognito,
+    signUpWithCognito,
     enterPreview,
     switchOrganization,
     logout,

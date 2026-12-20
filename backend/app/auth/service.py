@@ -83,6 +83,52 @@ class JWKSCache:
 
 _jwks_cache = JWKSCache()
 
+LOCAL_DEV_ISSUER = "blanket-run-local-dev"
+
+
+def _get_local_dev_secret() -> str:
+    """Return signing key for local development auth tokens (never used in production)."""
+    return settings.secret_key or "blanket-run-local-dev-secret-key-do-not-use-in-prod"
+
+
+def is_local_dev_auth_enabled() -> bool:
+    """Check whether local development authentication is permitted."""
+    return not settings.is_production and settings.auth_provider == "local"
+
+
+def create_local_dev_token(user: User) -> str:
+    """Issue an HS256 JWT for local development sessions."""
+    if not is_local_dev_auth_enabled():
+        raise ForbiddenError("Local dev auth is disabled")
+
+    now = int(time.time())
+    payload = {
+        "sub": user.cognito_sub,
+        "user_id": str(user.id),
+        "email": user.email,
+        "name": user.full_name,
+        "iss": LOCAL_DEV_ISSUER,
+        "iat": now,
+        "exp": now + 60 * 60 * 24 * 7,
+    }
+    return jwt.encode(payload, _get_local_dev_secret(), algorithm="HS256")
+
+
+def _validate_local_dev_token(token: str) -> dict[str, Any]:
+    """Validate an HS256 local development JWT."""
+    try:
+        return jwt.decode(
+            token,
+            _get_local_dev_secret(),
+            algorithms=["HS256"],
+            issuer=LOCAL_DEV_ISSUER,
+            options={"verify_signature": True, "verify_exp": True, "verify_iss": True},
+        )
+    except jwt.ExpiredSignatureError:
+        raise UnauthorizedError("Local dev token has expired")
+    except jwt.InvalidTokenError as e:
+        raise UnauthorizedError(f"Invalid local dev token: {str(e)}")
+
 
 class CognitoAuthProvider:
     """Cognito JWT authentication provider."""
@@ -183,8 +229,33 @@ async def get_current_user_dependency(
         )
 
     token = authorization[7:]  # Remove "Bearer "
-    cognito = CognitoAuthProvider()
-    claims = await cognito.validate_token(token)
+
+    claims: dict[str, Any]
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.InvalidTokenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid token header: {str(e)}",
+        )
+
+    if is_local_dev_auth_enabled() and header.get("alg") == "HS256":
+        try:
+            claims = _validate_local_dev_token(token)
+        except UnauthorizedError as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=e.message,
+            )
+    else:
+        cognito = CognitoAuthProvider()
+        try:
+            claims = await cognito.validate_token(token)
+        except UnauthorizedError as e:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=e.message,
+            )
 
     # Extract user identity from claims
     cognito_sub = claims.get("sub")
@@ -277,10 +348,11 @@ async def get_current_organization_dependency(
             detail="Organization not found",
         )
 
-    if org.status != "active":
+    org_status = org.status.value if hasattr(org.status, "value") else org.status
+    if org_status != "active":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Organization is {org.status}",
+            detail=f"Organization is {org_status}",
         )
 
     return org

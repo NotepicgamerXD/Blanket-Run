@@ -18,7 +18,7 @@ export function SearchInput({
 }) {
   return (
     <div className={cn('relative', className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
       <Input
         aria-label={ariaLabel}
         value={value}
@@ -31,9 +31,9 @@ export function SearchInput({
           type="button"
           onClick={() => onChange('')}
           aria-label="Clear search"
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-ink-muted hover:text-ink cursor-pointer"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -56,7 +56,7 @@ export function DateRangeFilter({
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
       <div className="relative flex items-center">
-        <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted" />
+        <Calendar className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
         <Input
           type="date"
           aria-label="From date"

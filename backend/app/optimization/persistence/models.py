@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from enum import Enum as PyEnum
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
@@ -52,7 +52,7 @@ class OptimizationRun(Base):
 
     # Identity
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     # Organization scoping (FK to Rudra's organizations table)
@@ -164,7 +164,7 @@ class OptimizationSnapshot(Base):
     __tablename__ = "optimization_snapshots"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     run_id: Mapped[UUID] = mapped_column(
@@ -227,7 +227,7 @@ class ProposedAllocation(Base):
     __tablename__ = "proposed_allocations"
 
     id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True), primary_key=True
+        PG_UUID(as_uuid=True), primary_key=True, default=uuid4
     )
 
     run_id: Mapped[UUID] = mapped_column(

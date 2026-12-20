@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Header, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import (
-    DatabaseSession,
     IdempotencyKey,
-    OrganizationID,
     Pagination,
+    get_actor_id as resolve_actor_id,
+    get_db,
+    get_organization_id,
 )
 from app.volunteers.models import (
     VolunteerActivateRequest,
@@ -36,18 +37,15 @@ router = APIRouter(prefix="/volunteers", tags=["volunteers"])
 
 # Dependency injection
 async def get_volunteer_service(
-    session: AsyncSession = Depends(DatabaseSession),
+    session: AsyncSession = Depends(get_db),
 ) -> VolunteerService:
     """Get volunteer service."""
     return VolunteerService(session=session)
 
 
-def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
-    """Extract actor ID from header (in production, from validated JWT)."""
-    if actor_id:
-        return UUID(actor_id)
-    # Default system actor for testing
-    return UUID("00000000-0000-0000-0000-000000000000")
+def get_actor_id(actor_id: UUID = Depends(resolve_actor_id)) -> UUID:
+    """Resolve acting user UUID from X-Actor-ID header or authenticated user."""
+    return actor_id
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -63,7 +61,7 @@ def get_actor_id(actor_id: str = Header(None, alias="X-Actor-ID")) -> UUID:
 async def create_volunteer(
     request: VolunteerCreateRequest,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Create a new volunteer profile."""
@@ -110,7 +108,7 @@ async def create_volunteer(
 async def get_volunteer(
     volunteer_id: UUID,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Get volunteer profile by ID."""
     volunteer = await service.get_volunteer(volunteer_id)
@@ -177,7 +175,7 @@ async def update_volunteer(
     volunteer_id: UUID,
     request: VolunteerUpdateRequest,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Update volunteer profile."""
@@ -232,7 +230,7 @@ async def list_volunteers(
     is_available: bool | None = Query(None, description="Filter by availability"),
     service_area: str | None = Query(None, description="Filter by service area"),
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """List volunteers for the organization."""
     from app.volunteers.models import VolunteerStatus
@@ -291,7 +289,7 @@ async def activate_volunteer(
     volunteer_id: UUID,
     request: VolunteerActivateRequest = None,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -340,7 +338,7 @@ async def deactivate_volunteer(
     volunteer_id: UUID,
     request: VolunteerDeactivateRequest,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -391,7 +389,7 @@ async def suspend_volunteer(
     volunteer_id: UUID,
     request: VolunteerSuspendRequest,
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     idempotency_key: IdempotencyKey = None,
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
@@ -441,7 +439,7 @@ async def set_availability(
     is_available: bool = Query(..., description="Whether volunteer is available"),
     notes: str | None = Query(None, description="Optional availability notes"),
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
     actor_id: UUID = Depends(get_actor_id),
 ) -> Any:
     """Set volunteer availability."""
@@ -486,7 +484,7 @@ async def check_eligibility(
     required_certifications: str | None = Query(None, description="Comma-separated required certifications"),
     delivery_distance_km: float | None = Query(None, ge=0, description="Delivery distance in km"),
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Check volunteer eligibility for a task."""
     skills = [s.strip() for s in required_skills.split(",")] if required_skills else None
@@ -515,7 +513,7 @@ async def find_eligible_volunteers(
     delivery_distance_km: float | None = Query(None, ge=0, description="Delivery distance in km"),
     limit: int = Query(20, ge=1, le=100, description="Maximum results"),
     service: VolunteerService = Depends(get_volunteer_service),
-    org_id: UUID = Depends(OrganizationID),
+    org_id: UUID = Depends(get_organization_id),
 ) -> Any:
     """Find volunteers eligible for a task."""
     skills = [s.strip() for s in required_skills.split(",")] if required_skills else None

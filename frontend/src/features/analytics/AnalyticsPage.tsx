@@ -7,6 +7,7 @@ import {
   donationsApi,
   inventoryApi,
   optimizationApi,
+  requestsApi,
   volunteersApi,
 } from '@/shared/api/endpoints';
 import {
@@ -22,6 +23,14 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import type { InventoryMovement } from '@/shared/types/api';
 import { formatDateTime, formatNumber, formatPercent, shortUuid } from '@/shared/utils/format';
+import {
+  PREVIEW_ALLOCATIONS_LIST,
+  PREVIEW_BATCHES_SUMMARY,
+  PREVIEW_DELIVERIES_LIST,
+  PREVIEW_DONATIONS_LIST,
+  PREVIEW_MOVEMENTS,
+  PREVIEW_REQUESTS,
+} from '@/shared/preview/previewData';
 
 export function AnalyticsPage() {
   const { activeOrganizationId, isPreviewMode } = useAuth();
@@ -68,11 +77,17 @@ export function AnalyticsPage() {
     enabled: !isPreviewMode,
   });
 
+  const requestsQuery = useQuery({
+    queryKey: ['analytics', 'requests', activeOrganizationId],
+    queryFn: () => requestsApi.list({ page: 1, page_size: 100 }),
+    enabled: !isPreviewMode,
+  });
+
   const derived = useMemo(() => {
-    const donations = donationsQuery.data?.items ?? [];
-    const batches = batchesQuery.data?.items ?? [];
-    const allocations = allocationsQuery.data?.items ?? [];
-    const deliveries = deliveriesQuery.data?.items ?? [];
+    const donations = isPreviewMode ? PREVIEW_DONATIONS_LIST : (donationsQuery.data?.items ?? []);
+    const batches = isPreviewMode ? PREVIEW_BATCHES_SUMMARY : (batchesQuery.data?.items ?? []);
+    const allocations = isPreviewMode ? PREVIEW_ALLOCATIONS_LIST : (allocationsQuery.data?.items ?? []);
+    const deliveries = isPreviewMode ? PREVIEW_DELIVERIES_LIST : (deliveriesQuery.data?.items ?? []);
 
     const totalStock = batches.reduce((s, b) => s + b.quantity_total, 0);
     const allocatedOrMoved = batches.reduce(
@@ -84,6 +99,10 @@ export function AnalyticsPage() {
     const verifiedDonations = donations.filter((d) => d.status === 'verified').length;
     const deliveredTasks = deliveries.filter((d) => d.status === 'delivered').length;
     const deliveryCompletionRate = deliveries.length > 0 ? deliveredTasks / deliveries.length : 0;
+
+    const requests = isPreviewMode ? PREVIEW_REQUESTS : (requestsQuery.data?.items ?? []);
+    const fulfilledRequests = requests.filter((r) => r.status === 'fulfilled').length;
+    const requestFulfillmentRate = requests.length > 0 ? fulfilledRequests / requests.length : 0;
 
     const countBy = (items: Array<{ status: string }>, colorFn?: (s: string) => string) => {
       const map = new Map<string, number>();
@@ -102,6 +121,7 @@ export function AnalyticsPage() {
       utilizationRate,
       verifiedDonations,
       deliveryCompletionRate,
+      requestFulfillmentRate,
       donationBreakdown: countBy(donations, (s) => (s === 'verified' ? '#079455' : '#356AE6')),
       allocationBreakdown: countBy(allocations, (s) =>
         s === 'fulfilled' ? '#079455' : s === 'reserved' ? '#0D9488' : '#DC6803',
@@ -114,7 +134,13 @@ export function AnalyticsPage() {
             : '#356AE6',
       ),
     };
-  }, [allocationsQuery.data, batchesQuery.data, deliveriesQuery.data, donationsQuery.data]);
+  }, [allocationsQuery.data, batchesQuery.data, deliveriesQuery.data, donationsQuery.data, isPreviewMode, requestsQuery.data]);
+
+  const effectiveTotals = {
+    donations: isPreviewMode ? PREVIEW_DONATIONS_LIST.length : (donationsQuery.data?.total ?? 0),
+    deliveries: isPreviewMode ? PREVIEW_DELIVERIES_LIST.length : (deliveriesQuery.data?.total ?? 0),
+    requests: isPreviewMode ? PREVIEW_REQUESTS.length : (requestsQuery.data?.total ?? 0),
+  };
 
   const movementColumns: Column<InventoryMovement>[] = [
     {
@@ -160,6 +186,7 @@ export function AnalyticsPage() {
     deliveriesQuery.refetch();
     volunteersQuery.refetch();
     runsQuery.refetch();
+    requestsQuery.refetch();
   };
 
   return (
@@ -182,9 +209,8 @@ export function AnalyticsPage() {
 
       <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-xs text-primary-900">
         <strong>Backend Transparency:</strong> Dedicated <code className="font-mono">/analytics/*</code> and{' '}
-        <code className="font-mono">/audit/*</code> backend routers are not yet implemented, and{' '}
-        <code className="font-mono">GET /requests/</code> returns an empty stub. Metrics below are derived strictly
-        from fetched pages of live domain endpoints, while inventory movements provide the audit ledger.
+        <code className="font-mono">/audit/*</code> backend routers are not implemented; metrics below are
+        derived strictly from fetched pages of live domain endpoints, while inventory movements provide the audit ledger.
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -193,15 +219,13 @@ export function AnalyticsPage() {
           value={formatNumber(derived.verifiedDonations)}
           tone="success"
           isLoading={!isPreviewMode && donationsQuery.isLoading}
-          unavailable={isPreviewMode}
-          hint={`Out of ${formatNumber(donationsQuery.data?.total ?? 0)} total donations`}
+          hint={`Out of ${formatNumber(effectiveTotals.donations)} total donations`}
         />
         <MetricCard
           label="Inventory Utilization (Derived)"
           value={formatPercent(derived.utilizationRate)}
           tone="teal"
           isLoading={!isPreviewMode && batchesQuery.isLoading}
-          unavailable={isPreviewMode}
           hint={`Reserved + Transit + Delivered / ${formatNumber(derived.totalStock)} units`}
         />
         <MetricCard
@@ -209,45 +233,43 @@ export function AnalyticsPage() {
           value={formatPercent(derived.deliveryCompletionRate)}
           tone="primary"
           isLoading={!isPreviewMode && deliveriesQuery.isLoading}
-          unavailable={isPreviewMode}
-          hint={`Out of ${formatNumber(deliveriesQuery.data?.total ?? 0)} total tasks`}
+          hint={`Out of ${formatNumber(effectiveTotals.deliveries)} total tasks`}
         />
         <MetricCard
-          label="Request Fulfillment Rate"
-          value="—"
-          unavailable
-          hint="Unavailable until backend GET /requests/ returns live records."
+          label="Request Fulfillment Rate (Derived)"
+          value={formatPercent(derived.requestFulfillmentRate)}
+          tone="teal"
+          isLoading={!isPreviewMode && requestsQuery.isLoading}
+          hint={`Out of ${formatNumber(effectiveTotals.requests)} total shelter requests`}
         />
       </div>
 
-      {!isPreviewMode && (
-        <div className="grid gap-6 lg:grid-cols-3">
-          <SectionPanel title="Donation Throughput">
-            <HorizontalBarChart
-              title="Donations by status"
-              unit="donations"
-              data={derived.donationBreakdown}
-              isLoading={donationsQuery.isLoading}
-            />
-          </SectionPanel>
-          <SectionPanel title="Allocation Lifecycle">
-            <HorizontalBarChart
-              title="Allocations by status"
-              unit="allocations"
-              data={derived.allocationBreakdown}
-              isLoading={allocationsQuery.isLoading}
-            />
-          </SectionPanel>
-          <SectionPanel title="Delivery Outcomes">
-            <HorizontalBarChart
-              title="Tasks by status"
-              unit="tasks"
-              data={derived.deliveryBreakdown}
-              isLoading={deliveriesQuery.isLoading}
-            />
-          </SectionPanel>
-        </div>
-      )}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <SectionPanel title="Donation Throughput">
+          <HorizontalBarChart
+            title="Donations by status"
+            unit="donations"
+            data={derived.donationBreakdown}
+            isLoading={!isPreviewMode && donationsQuery.isLoading}
+          />
+        </SectionPanel>
+        <SectionPanel title="Allocation Lifecycle">
+          <HorizontalBarChart
+            title="Allocations by status"
+            unit="allocations"
+            data={derived.allocationBreakdown}
+            isLoading={!isPreviewMode && allocationsQuery.isLoading}
+          />
+        </SectionPanel>
+        <SectionPanel title="Delivery Outcomes">
+          <HorizontalBarChart
+            title="Tasks by status"
+            unit="tasks"
+            data={derived.deliveryBreakdown}
+            isLoading={!isPreviewMode && deliveriesQuery.isLoading}
+          />
+        </SectionPanel>
+      </div>
 
       <SectionPanel
         title="Inventory Movement Audit Ledger"
@@ -255,10 +277,10 @@ export function AnalyticsPage() {
       >
         <DataTable
           columns={movementColumns}
-          rows={isPreviewMode ? [] : movementsQuery.data ?? []}
+          rows={isPreviewMode ? PREVIEW_MOVEMENTS : (movementsQuery.data ?? [])}
           rowKey={(m) => m.id}
           isLoading={!isPreviewMode && movementsQuery.isLoading}
-          emptyTitle={isPreviewMode ? 'Preview Mode Active' : 'No movement records'}
+          emptyTitle="No movement records"
           emptyDescription="Verified receipts, reservations, pickups, deliveries, and adjustments are logged here."
         />
       </SectionPanel>

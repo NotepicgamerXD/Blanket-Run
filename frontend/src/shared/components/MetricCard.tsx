@@ -40,7 +40,11 @@ export function MetricCard({
     >
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-medium text-ink-muted">{label}</span>
-        {icon && <span className="text-ink-subtle shrink-0">{icon}</span>}
+        {icon && (
+          <span className="text-ink-subtle shrink-0" aria-hidden="true">
+            {icon}
+          </span>
+        )}
       </div>
 
       <div className="mt-2">
