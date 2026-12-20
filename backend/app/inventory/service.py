@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.common.models import coerce_item_category, coerce_unit_of_measure
 from app.inventory.models import (
     InventoryBatch,
     InventoryBatchStatus,
@@ -108,12 +109,18 @@ class InventoryService(InventoryBatchRepository, InventoryMovementRepository):
         if quantity_available > quantity_total:
             raise InventoryError("Available quantity cannot exceed total", "INVALID_QUANTITY")
 
+        try:
+            category_enum = coerce_item_category(category_override or category)
+            uom_enum = coerce_unit_of_measure(unit_of_measure_override or unit_of_measure)
+        except (KeyError, ValueError) as exc:
+            raise InventoryError(f"Invalid category or unit of measure: {exc}", "INVALID_ITEM_META")
+
         batch = InventoryBatch(
             organization_id=organization_id,
             sku=sku,
             name=name_override or name,
-            category=category_override or category,
-            unit_of_measure=unit_of_measure_override or unit_of_measure,
+            category=category_enum,
+            unit_of_measure=uom_enum,
             quantity_total=quantity_total,
             quantity_available=quantity_available,
             quantity_reserved=0,
@@ -471,6 +478,7 @@ class InventoryService(InventoryBatchRepository, InventoryMovementRepository):
         quantity_before_delivered = batch.quantity_delivered
 
         batch.quantity_in_transit -= quantity
+        batch.quantity_total -= quantity
         batch.quantity_delivered += quantity
         batch.updated_at = datetime.utcnow()
 
@@ -537,6 +545,7 @@ class InventoryService(InventoryBatchRepository, InventoryMovementRepository):
 
             batch.quantity_delivered -= quantity
             batch.quantity_available += quantity
+            batch.quantity_total += quantity
             batch.updated_at = datetime.utcnow()
 
             # Create RETURN movement (positive for inbound)

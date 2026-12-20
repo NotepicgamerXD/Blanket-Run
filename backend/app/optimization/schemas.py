@@ -413,6 +413,11 @@ class OptimizationRunResponse(BaseModel):
 # ═══════════════════════════════════════════════════════════════════════
 
 
+def _enum_value(value: Any) -> Any:
+    """Extract raw string value when given a Python Enum member."""
+    return value.value if hasattr(value, "value") else value
+
+
 def inventory_batch_to_snapshot(batch: Any) -> InventoryBatchSnapshot:
     """Convert a shared InventoryBatchProtocol to snapshot."""
     return InventoryBatchSnapshot(
@@ -420,13 +425,13 @@ def inventory_batch_to_snapshot(batch: Any) -> InventoryBatchSnapshot:
         organization_id=batch.organization_id,
         sku=batch.sku,
         name=batch.name,
-        category=batch.category,
-        unit_of_measure=batch.unit_of_measure,
+        category=_enum_value(batch.category),
+        unit_of_measure=_enum_value(batch.unit_of_measure),
         quantity_total=batch.quantity_total,
         quantity_available=batch.quantity_available,
         quantity_reserved=batch.quantity_reserved,
         quantity_in_transit=batch.quantity_in_transit,
-        status=InventoryBatchStatus(batch.status),
+        status=InventoryBatchStatus(_enum_value(batch.status)),
         location=batch.location,
         expiration_date=batch.expiration_date,
         received_date=batch.received_date,
@@ -441,8 +446,8 @@ def request_item_to_snapshot(item: Any) -> RequestItemSnapshot:
         request_id=item.request_id,
         sku=item.sku,
         name=item.name,
-        category=item.category,
-        unit_of_measure=item.unit_of_measure,
+        category=_enum_value(item.category),
+        unit_of_measure=_enum_value(item.unit_of_measure),
         quantity_requested=item.quantity_requested,
         quantity_fulfilled=item.quantity_fulfilled,
         specifications=item.specifications or {},
@@ -458,8 +463,8 @@ def resource_request_to_snapshot(request: Any, items: Sequence[Any]) -> Resource
         request_number=request.request_number,
         title=request.title,
         description=request.description,
-        status=RequestStatus(request.status),
-        priority=RequestPriority(request.priority),
+        status=RequestStatus(_enum_value(request.status)),
+        priority=RequestPriority(_enum_value(request.priority)),
         needed_by=request.needed_by,
         delivery_address=request.delivery_address,
         delivery_instructions=request.delivery_instructions,

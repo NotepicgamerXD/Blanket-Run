@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from app.optimization.interfaces import SnapshotBuilder
@@ -27,6 +28,20 @@ from app.shared.contracts import (
     InventoryBatchRepository,
     RequestRepository,
 )
+
+
+def _enum_value(value: object) -> Any:
+    """Extract raw string value when given a Python Enum member."""
+    return value.value if hasattr(value, "value") else value
+
+
+def _extract_metadata(obj: object) -> dict[str, Any]:
+    """Extract JSON metadata dict without falling through to SQLAlchemy DeclarativeBase.metadata."""
+    for attr in ("meta", "metadata"):
+        val = getattr(obj, attr, None)
+        if isinstance(val, dict):
+            return val
+    return {}
 
 
 class SnapshotBuilderImpl(SnapshotBuilder):
@@ -81,11 +96,11 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 quantity_available=batch.quantity_available,
                 quantity_reserved=batch.quantity_reserved,
                 quantity_in_transit=batch.quantity_in_transit,
-                status=InventoryBatchStatus(batch.status),
+                status=InventoryBatchStatus(_enum_value(batch.status)),
                 location=batch.location,
                 expiration_date=batch.expiration_date,
                 received_date=batch.received_date,
-                metadata=getattr(batch, "meta", None) or getattr(batch, "metadata", None) or {},
+                metadata=_extract_metadata(batch),
             )
             for batch in batches
         ]
@@ -138,15 +153,15 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 request_number=request.request_number,
                 title=request.title,
                 description=request.description,
-                status=RequestStatus(request.status),
-                priority=RequestPriority(request.priority),
+                status=RequestStatus(_enum_value(request.status)),
+                priority=RequestPriority(_enum_value(request.priority)),
                 needed_by=request.needed_by,
                 delivery_address=request.delivery_address,
                 delivery_instructions=request.delivery_instructions,
                 contact_name=request.contact_name,
                 contact_phone=request.contact_phone,
                 contact_email=request.contact_email,
-                metadata=getattr(request, "meta", None) or getattr(request, "metadata", None) or {},
+                metadata=_extract_metadata(request),
                 items=[
                     RequestItemSnapshot(
                         id=item.id,
@@ -253,11 +268,11 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 quantity_available=batch.quantity_available,
                 quantity_reserved=batch.quantity_reserved,
                 quantity_in_transit=batch.quantity_in_transit,
-                status=InventoryBatchStatus(batch.status),
+                status=InventoryBatchStatus(_enum_value(batch.status)),
                 location=batch.location,
                 expiration_date=batch.expiration_date,
                 received_date=batch.received_date,
-                metadata=getattr(batch, "meta", None) or getattr(batch, "metadata", None) or {},
+                metadata=_extract_metadata(batch),
             )
             for batch in batches
         ]
@@ -311,15 +326,15 @@ class SnapshotBuilderImpl(SnapshotBuilder):
                 request_number=request.request_number,
                 title=request.title,
                 description=request.description,
-                status=RequestStatus(request.status),
-                priority=RequestPriority(request.priority),
+                status=RequestStatus(_enum_value(request.status)),
+                priority=RequestPriority(_enum_value(request.priority)),
                 needed_by=request.needed_by,
                 delivery_address=request.delivery_address,
                 delivery_instructions=request.delivery_instructions,
                 contact_name=request.contact_name,
                 contact_phone=request.contact_phone,
                 contact_email=request.contact_email,
-                metadata=getattr(request, "meta", None) or getattr(request, "metadata", None) or {},
+                metadata=_extract_metadata(request),
                 items=[
                     RequestItemSnapshot(
                         id=item.id,

@@ -9,6 +9,7 @@ from typing import Any, BinaryIO
 from uuid import UUID
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from sqlalchemy import select, func
@@ -53,27 +54,33 @@ class StorageService:
 
     @property
     def s3_client(self):
-        """Lazy-initialized S3 client."""
-        if self._s3_client is None and settings.aws_region and settings.aws_access_key_id and settings.aws_secret_access_key:
-            self._s3_client = boto3.client(
-                "s3",
-                region_name=settings.aws_region,
-                aws_access_key_id=settings.aws_access_key_id,
-                aws_secret_access_key=settings.aws_secret_access_key,
-            )
+        """Lazy-initialized S3 client using explicit keys or IAM Task Role."""
+        if self._s3_client is None and self._bucket:
+            region = settings.aws_region or "ap-southeast-2"
+            kwargs: dict[str, Any] = {
+                "region_name": region,
+                "endpoint_url": f"https://s3.{region}.amazonaws.com",
+                "config": Config(signature_version="s3v4"),
+            }
+            if settings.aws_access_key_id and settings.aws_secret_access_key:
+                kwargs["aws_access_key_id"] = settings.aws_access_key_id
+                kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
+            self._s3_client = boto3.client("s3", **kwargs)
         return self._s3_client
 
-    def _guess_file_type(self, content_type: str) -> str:
+    def _guess_file_type(self, content_type: str) -> FileType:
         """Guess file type from content type."""
         if content_type.startswith("image/"):
-            return "image"
+            return FileType.IMAGE
         elif content_type.startswith("application/pdf"):
-            return "document"
-        elif content_type in ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                              "application/vnd.ms-excel",
-                              "text/csv"):
-            return "spreadsheet"
-        return "other"
+            return FileType.DOCUMENT
+        elif content_type in (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-excel",
+            "text/csv",
+        ):
+            return FileType.SPREADSHEET
+        return FileType.OTHER
 
     def _generate_storage_key(self, organization_id: UUID, filename: str) -> str:
         """Generate S3 storage key."""
@@ -124,15 +131,15 @@ class StorageService:
                 ExpiresIn=3600,  # 1 hour
             )
         except ClientError as e:
-            await self.session.delete(storage_key)
+            await self.session.delete(file_record)
             await self.session.commit()
             raise StorageError(f"Failed to generate upload URL: {e}", "S3_ERROR")
 
         await self.session.commit()
-        await self.session.refresh(storage_key)
+        await self.session.refresh(file_record)
 
         return {
-            "file_id": str(storage_key),
+            "file_id": str(file_record.id),
             "upload_url": upload_url,
             "storage_key": storage_key,
             "expires_in": 3600,
@@ -177,12 +184,10 @@ class StorageService:
                         "SIZE_MISMATCH",
                     )
 
-                # Verify checksum if provided
-                if checksum:
-                    # For large files, we'd need to download and hash
-                    # This is a simplified check
+                # Verify MD5 ETag when an MD5 checksum is supplied (64-char SHA-256 is stored as metadata)
+                if checksum and len(checksum) == 32:
                     etag = response.get("ETag", "").strip('"')
-                    if etag != checksum:
+                    if etag and etag != checksum:
                         raise StorageError(
                             f"Checksum mismatch: expected {checksum}, got {etag}",
                             "CHECKSUM_MISMATCH",
@@ -300,12 +305,20 @@ class StorageService:
         count_stmt = select(func.count()).where(StoredFile.organization_id == organization_id)
 
         if status:
-            stmt = stmt.where(StoredFile.status == status)
-            count_stmt = count_stmt.where(StoredFile.status == status)
+            try:
+                status_enum = status if isinstance(status, StorageStatus) else StorageStatus(status.lower())
+            except ValueError as e:
+                raise StorageError(f"Invalid storage status: {status}", "INVALID_STATUS") from e
+            stmt = stmt.where(StoredFile.status == status_enum)
+            count_stmt = count_stmt.where(StoredFile.status == status_enum)
 
         if file_type:
-            stmt = stmt.where(StoredFile.file_type == file_type)
-            count_stmt = count_stmt.where(StoredFile.file_type == file_type)
+            try:
+                file_type_enum = file_type if isinstance(file_type, FileType) else FileType(file_type.lower())
+            except ValueError as e:
+                raise StorageError(f"Invalid file type: {file_type}", "INVALID_FILE_TYPE") from e
+            stmt = stmt.where(StoredFile.file_type == file_type_enum)
+            count_stmt = count_stmt.where(StoredFile.file_type == file_type_enum)
 
         stmt = stmt.order_by(StoredFile.created_at.desc()).limit(limit).offset(offset)
 

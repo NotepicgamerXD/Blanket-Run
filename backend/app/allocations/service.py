@@ -245,12 +245,18 @@ class AllocationService:
         if not proposal:
             raise ProposalNotFoundError(proposal_id)
 
-        if proposal.status != ProposedAllocationStatus.APPROVED:
+        if proposal.status not in (
+            ProposedAllocationStatus.PROPOSED,
+            ProposedAllocationStatus.APPROVED,
+        ):
             raise AllocationError(
-                f"Proposal must be in APPROVED state, current: {proposal.status.value}",
+                f"Proposal must be in PROPOSED or APPROVED state, current: {proposal.status.value}",
                 "PROPOSAL_NOT_APPROVED",
                 {"proposal_id": str(proposal_id), "status": proposal.status.value},
             )
+
+        if proposal.status == ProposedAllocationStatus.PROPOSED:
+            proposal.status = ProposedAllocationStatus.APPROVED
 
         # Check for existing allocation (idempotency / duplicate prevention)
         stmt = select(Allocation).where(Allocation.proposal_id == proposal_id)
@@ -825,20 +831,11 @@ class AllocationService:
                 {"status": allocation.status.value},
             )
 
-        # Check in-transit quantity (must have been picked up)
-        in_transit = allocation.quantity_fulfilled  # quantity_fulfilled tracks picked up amount
-        if quantity > in_transit:
-            raise FulfillmentError(
-                f"Cannot deliver {quantity}, only {in_transit} in transit",
-                "QUANTITY_EXCEEDS_IN_TRANSIT",
-                {"requested": quantity, "in_transit": in_transit},
-            )
-
         # Lock batch
         from app.inventory.models import (
-    InventoryBatch,
-    InventoryBatchStatus,
-)
+            InventoryBatch,
+            InventoryBatchStatus,
+        )
         stmt = select(InventoryBatch).where(InventoryBatch.id == allocation.batch_id).with_for_update()
         result = await self.session.execute(stmt)
         batch = result.scalar_one_or_none()
@@ -850,8 +847,24 @@ class AllocationService:
                 {"batch_id": str(allocation.batch_id)},
             )
 
-        # Move from in_transit -> delivered
+        # Check in-transit quantity available on the batch and remaining on this allocation
+        remaining_for_allocation = allocation.quantity - allocation.quantity_fulfilled
+        in_transit = min(batch.quantity_in_transit, remaining_for_allocation)
+        if quantity > in_transit:
+            raise FulfillmentError(
+                f"Cannot deliver {quantity}, only {in_transit} in transit",
+                "QUANTITY_EXCEEDS_IN_TRANSIT",
+                {
+                    "requested": quantity,
+                    "in_transit": in_transit,
+                    "batch_in_transit": batch.quantity_in_transit,
+                    "allocation_remaining": remaining_for_allocation,
+                },
+            )
+
+        # Move from in_transit -> delivered (quantity_total tracks on-hand: avail + reserved + in_transit)
         batch.quantity_in_transit -= quantity
+        batch.quantity_total -= quantity
         batch.quantity_delivered += quantity
 
         # Create DELIVERY movement
@@ -870,6 +883,8 @@ class AllocationService:
 
         # Update allocation fulfilled quantity
         allocation.quantity_fulfilled += quantity
+        if allocation.quantity_fulfilled >= allocation.quantity and allocation.fulfilled_at is None:
+            allocation.fulfilled_at = datetime.utcnow()
         new_status = AllocationStatus.FULFILLED if allocation.quantity_fulfilled >= allocation.quantity else AllocationStatus.PARTIALLY_FULFILLED
         
         if new_status != allocation.status:
@@ -889,15 +904,28 @@ class AllocationService:
         else:
             allocation.updated_at = datetime.utcnow()
 
-        # Update request item
-        from app.requests.models import RequestItem
+        # Update request item and parent request fulfillment status
+        from app.requests.models import Request, RequestItem, RequestStatus
         stmt = select(RequestItem).where(RequestItem.id == allocation.request_item_id).with_for_update()
         result = await self.session.execute(stmt)
         item = result.scalar_one_or_none()
         
         if item:
             item.quantity_fulfilled += quantity
+            item.is_fulfilled = item.quantity_fulfilled >= item.quantity_requested
             item.updated_at = datetime.utcnow()
+
+            req_stmt = select(Request).where(Request.id == item.request_id).with_for_update()
+            req_result = await self.session.execute(req_stmt)
+            parent_request = req_result.scalar_one_or_none()
+            if parent_request:
+                all_items_stmt = select(RequestItem).where(RequestItem.request_id == parent_request.id)
+                all_items = list((await self.session.execute(all_items_stmt)).scalars().all())
+                if all_items and all(i.is_fulfilled for i in all_items):
+                    parent_request.status = RequestStatus.FULFILLED
+                elif any(i.quantity_fulfilled > 0 for i in all_items):
+                    parent_request.status = RequestStatus.PARTIALLY_FULFILLED
+                parent_request.updated_at = datetime.utcnow()
 
         # Update batch timestamps
         batch.updated_at = datetime.utcnow()

@@ -120,3 +120,29 @@ class Item(Base):
         Index("ix_items_org_category", "organization_id", "category"),
         Index("ix_items_org_active", "organization_id", "is_active"),
     )
+
+
+def coerce_item_category(value: ItemCategory | str | None) -> ItemCategory:
+    """Coerce enum name or value into ItemCategory."""
+    if value is None:
+        return ItemCategory.OTHER
+    if isinstance(value, ItemCategory):
+        return value
+    cleaned = str(value).strip()
+    try:
+        return ItemCategory(cleaned.lower())
+    except ValueError:
+        return ItemCategory[cleaned.upper()]
+
+
+def coerce_unit_of_measure(value: UnitOfMeasure | str | None) -> UnitOfMeasure:
+    """Coerce enum name or value into UnitOfMeasure."""
+    if value is None:
+        return UnitOfMeasure.EACH
+    if isinstance(value, UnitOfMeasure):
+        return value
+    cleaned = str(value).strip()
+    try:
+        return UnitOfMeasure(cleaned.lower())
+    except ValueError:
+        return UnitOfMeasure[cleaned.upper()]

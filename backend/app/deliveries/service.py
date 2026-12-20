@@ -198,7 +198,7 @@ class DeliveryService:
         notes: str | None = None,
     ) -> None:
         """Create an immutable inventory movement record."""
-        from app.optimization.persistence.models import InventoryMovement
+        from app.inventory.models import InventoryMovement
         
         movement = InventoryMovement(
             id=UUID(bytes=__import__("uuid").uuid4().bytes),
@@ -265,7 +265,7 @@ class DeliveryService:
             )
 
         # Get allocation details for request info
-        from app.optimization.persistence.models import RequestItem
+        from app.requests.models import RequestItem
         stmt = select(RequestItem).where(RequestItem.id == allocation.request_item_id)
         result = await self.session.execute(stmt)
         item = result.scalar_one_or_none()
@@ -307,6 +307,42 @@ class DeliveryService:
         await self.session.flush()
         return task
 
+    async def _resolve_eligible_volunteer(
+        self,
+        volunteer_id: UUID,
+        organization_id: UUID,
+        task_quantity: int,
+        not_eligible_prefix: str = "Volunteer not eligible",
+    ):
+        """Resolve a volunteer by user_id or volunteer profile id and verify eligibility."""
+        volunteer = await self._volunteer_service.get_volunteer_by_user(
+            volunteer_id, organization_id
+        )
+        if not volunteer:
+            volunteer = await self._volunteer_service.get_volunteer(volunteer_id)
+        if not volunteer:
+            raise VolunteerNotEligibleError(f"Volunteer {volunteer_id} not found")
+
+        if volunteer.organization_id != organization_id:
+            raise VolunteerNotEligibleError(
+                "Volunteer belongs to different organization",
+                {
+                    "volunteer_org": str(volunteer.organization_id),
+                    "task_org": str(organization_id),
+                },
+            )
+
+        eligibility = await self._volunteer_service.check_eligibility(
+            volunteer.id,
+            task_quantity=task_quantity,
+        )
+        if not eligibility["eligible"]:
+            raise VolunteerNotEligibleError(
+                f"{not_eligible_prefix}: {', '.join(eligibility['issues'])}",
+                {"issues": eligibility["issues"]},
+            )
+        return volunteer
+
     # ════════════════════════════════════════════════════════════════════════
     # Assignment
     # ═══════════════════════════════════════════════════════════════════════
@@ -346,30 +382,14 @@ class DeliveryService:
             )
 
         # Verify volunteer eligibility
-        volunteer = await self._volunteer_service.get_volunteer(volunteer_id)
-        if not volunteer:
-            raise VolunteerNotEligibleError(f"Volunteer {volunteer_id} not found")
-
-        if volunteer.organization_id != task.organization_id:
-            raise VolunteerNotEligibleError(
-                f"Volunteer belongs to different organization",
-                {"volunteer_org": str(volunteer.organization_id), "task_org": str(task.organization_id)},
-            )
-
-        eligibility = await self._volunteer_service.check_eligibility(
+        volunteer = await self._resolve_eligible_volunteer(
             volunteer_id,
-            task_quantity=task.quantity,
-            delivery_distance_km=None,  # Could compute from lat/long
+            task.organization_id,
+            task.quantity,
         )
 
-        if not eligibility["eligible"]:
-            raise VolunteerNotEligibleError(
-                f"Volunteer not eligible: {', '.join(eligibility['issues'])}",
-                {"issues": eligibility["issues"]},
-            )
-
-        # Assign
-        task.assigned_volunteer_id = volunteer_id
+        # Assign (DB FK references users.id)
+        task.assigned_volunteer_id = volunteer.user_id
         task.assigned_at = datetime.utcnow()
         task.assigned_by = actor_id
 
@@ -377,7 +397,7 @@ class DeliveryService:
             task,
             DeliveryStatus.ASSIGNED,
             actor_id,
-            reason=f"Assigned to volunteer {volunteer_id}",
+            reason=f"Assigned to volunteer {volunteer.user_id}",
             metadata={"idempotency_key": idempotency_key, "payload_hash": payload_hash} if idempotency_key else {},
         )
 
@@ -429,20 +449,12 @@ class DeliveryService:
 
         if accept:
             # Verify volunteer is still eligible
-            volunteer = await self._volunteer_service.get_volunteer(volunteer_id)
-            if not volunteer:
-                raise VolunteerNotEligibleError(f"Volunteer {volunteer_id} not found")
-
-            eligibility = await self._volunteer_service.check_eligibility(
+            await self._resolve_eligible_volunteer(
                 volunteer_id,
-                task_quantity=task.quantity,
+                task.organization_id,
+                task.quantity,
+                not_eligible_prefix="Volunteer no longer eligible",
             )
-
-            if not eligibility["eligible"]:
-                raise VolunteerNotEligibleError(
-                    f"Volunteer no longer eligible: {', '.join(eligibility['issues'])}",
-                    {"issues": eligibility["issues"]},
-                )
 
             await self._record_status_change(
                 task,
@@ -963,7 +975,7 @@ class DeliveryService:
             if allocation:
                 # Use allocation service to release returned goods
                 # We'll create a custom release for returns
-                from app.optimization.persistence.models import InventoryBatch
+                from app.inventory.models import InventoryBatch
                 stmt = select(InventoryBatch).where(InventoryBatch.id == allocation.batch_id).with_for_update()
                 result = await self.session.execute(stmt)
                 batch = result.scalar_one_or_none()
@@ -971,6 +983,7 @@ class DeliveryService:
                 if batch:
                     batch.quantity_delivered -= quantity
                     batch.quantity_available += quantity
+                    batch.quantity_total += quantity
                     batch.updated_at = datetime.utcnow()
 
                     # Create RETURN movement
@@ -1073,29 +1086,15 @@ class DeliveryService:
             )
 
         # Verify new volunteer eligibility
-        volunteer = await self._volunteer_service.get_volunteer(volunteer_id)
-        if not volunteer:
-            raise VolunteerNotEligibleError(f"Volunteer {volunteer_id} not found")
-
-        if volunteer.organization_id != task.organization_id:
-            raise VolunteerNotEligibleError(
-                f"Volunteer belongs to different organization",
-                {"volunteer_org": str(volunteer.organization_id), "task_org": str(task.organization_id)},
-            )
-
-        eligibility = await self._volunteer_service.check_eligibility(
+        volunteer = await self._resolve_eligible_volunteer(
             volunteer_id,
-            task_quantity=task.quantity,
+            task.organization_id,
+            task.quantity,
+            not_eligible_prefix="New volunteer not eligible",
         )
 
-        if not eligibility["eligible"]:
-            raise VolunteerNotEligibleError(
-                f"New volunteer not eligible: {', '.join(eligibility['issues'])}",
-                {"issues": eligibility["issues"]},
-            )
-
-        # Reassign
-        task.assigned_volunteer_id = volunteer_id
+        # Reassign (DB FK references users.id)
+        task.assigned_volunteer_id = volunteer.user_id
         task.assigned_at = datetime.utcnow()
         task.assigned_by = actor_id
         task.last_updated_by = actor_id
@@ -1104,7 +1103,7 @@ class DeliveryService:
             task,
             DeliveryStatus.ASSIGNED,
             actor_id,
-            reason=f"Reassigned to volunteer {volunteer_id}: {reason}",
+            reason=f"Reassigned to volunteer {volunteer.user_id}: {reason}",
             metadata={
                 "idempotency_key": idempotency_key,
                 "payload_hash": payload_hash,

@@ -128,6 +128,8 @@ def check_request_eligibility(request: ResourceRequestSnapshot) -> tuple[bool, s
         RequestStatus.SUBMITTED,
         RequestStatus.MATCHING,
         RequestStatus.PROPOSAL_READY,
+        RequestStatus.APPROVED,
+        RequestStatus.PARTIALLY_FULFILLED,
     }
 
     if request.status not in eligible_statuses:

@@ -10,6 +10,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.common.models import coerce_item_category, coerce_unit_of_measure
 from app.requests.models import (
     Request,
     RequestStatus,
@@ -318,13 +319,19 @@ class RequestService(RequestRepository):
         if quantity_requested <= 0:
             raise RequestError("Quantity requested must be positive", "INVALID_QUANTITY")
 
+        try:
+            category_enum = coerce_item_category(category)
+            uom_enum = coerce_unit_of_measure(unit_of_measure)
+        except (KeyError, ValueError) as exc:
+            raise RequestError(f"Invalid category or unit of measure: {exc}", "INVALID_ITEM_META")
+
         item = RequestItem(
             request_id=request_id,
             sku=sku,
             name=name,
             description=description,
-            category=category,
-            unit_of_measure=unit_of_measure,
+            category=category_enum,
+            unit_of_measure=uom_enum,
             quantity_requested=quantity_requested,
             quantity_fulfilled=0,
             quantity_allocated=0,

@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.common.models import coerce_item_category, coerce_unit_of_measure
 from app.donations.models import (
     Donation,
     DonationStatus,
@@ -239,13 +240,19 @@ class DonationService:
         if quantity_pledged <= 0:
             raise DonationError("Quantity pledged must be positive", "INVALID_QUANTITY")
 
+        try:
+            category_enum = coerce_item_category(category)
+            uom_enum = coerce_unit_of_measure(unit_of_measure)
+        except (KeyError, ValueError) as exc:
+            raise DonationError(f"Invalid category or unit of measure: {exc}", "INVALID_ITEM_META")
+
         item = DonationItem(
             donation_id=donation_id,
             sku=sku,
             name=name,
             description=description,
-            category=category,
-            unit_of_measure=unit_of_measure,
+            category=category_enum,
+            unit_of_measure=uom_enum,
             quantity_pledged=quantity_pledged,
             quantity_received=0,
             quantity_verified=0,
@@ -263,10 +270,12 @@ class DonationService:
         organization_id: UUID,
         donation_id: UUID,
         actor_id: UUID,
-        inventory_service: InventoryService,
-        items: list[dict],  # List of {item_id, quantity_received, condition_notes, is_damaged, is_expired}
+        inventory_service: InventoryService | None = None,
+        items: list[dict] | None = None,  # List of {item_id, quantity_received, condition_notes, is_damaged, is_expired}
     ) -> Donation:
         """Receive and verify donated items, creating inventory batches."""
+        inv_svc = inventory_service or self._inventory_service or InventoryService(self.session)
+        items = items or []
         stmt = select(Donation).where(
             Donation.id == donation_id,
             Donation.organization_id == organization_id,
@@ -292,7 +301,8 @@ class DonationService:
 
         # Process each received item
         for item_data in items:
-            donation_item_id = UUID(item_data["item_id"])
+            raw_item_id = item_data["item_id"]
+            donation_item_id = raw_item_id if isinstance(raw_item_id, UUID) else UUID(str(raw_item_id))
             quantity_received = item_data["quantity_received"]
             condition_notes = item_data.get("condition_notes")
             is_damaged = item_data.get("is_damaged", False)
@@ -318,7 +328,7 @@ class DonationService:
             # Create inventory batch for good items
             if not is_damaged and not is_expired and quantity_received > 0:
                 # Use the donation SKU and details to create a batch
-                await inventory_service.create_batch(
+                await inv_svc.create_batch(
                     organization_id=organization_id,
                     sku=item.sku,
                     name=item.name,

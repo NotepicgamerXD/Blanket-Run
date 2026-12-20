@@ -153,24 +153,32 @@ class CognitoAuthProvider:
             if not signing_key:
                 raise UnauthorizedError("Unable to retrieve signing key")
 
-            # Decode and validate token
+            # Decode and validate signature, expiration, and issuer; check audience/client_id by token_use
+            expected_iss = f"https://cognito-idp.{settings.aws_region}.amazonaws.com/{settings.cognito_user_pool_id}"
             claims = jwt.decode(
                 token,
                 signing_key.key,
                 algorithms=["RS256"],
-                audience=self.audience,
+                issuer=expected_iss,
                 options={
                     "verify_signature": True,
                     "verify_exp": True,
-                    "verify_aud": True,
+                    "verify_aud": False,
                     "verify_iss": True,
                 },
             )
 
-            # Validate issuer
-            expected_iss = f"https://cognito-idp.{settings.aws_region}.amazonaws.com/{settings.cognito_user_pool_id}"
-            if claims.get("iss") != expected_iss:
-                raise UnauthorizedError("Invalid token issuer")
+            token_use = claims.get("token_use")
+            if token_use == "id":
+                aud = claims.get("aud")
+                valid_aud = aud == self.audience or (isinstance(aud, list) and self.audience in aud)
+                if not valid_aud:
+                    raise UnauthorizedError("Invalid token audience")
+            elif token_use == "access":
+                if claims.get("client_id") != self.audience:
+                    raise UnauthorizedError("Invalid token client_id")
+            else:
+                raise UnauthorizedError("Invalid token_use claim")
 
             return claims
 
@@ -271,13 +279,54 @@ async def get_current_user_dependency(
     user = result.scalar_one_or_none()
 
     if not user:
-        # Create user from claims
+        resolved_email = (
+            claims.get("email")
+            or claims.get("username")
+            or claims.get("cognito:username")
+            or f"{cognito_sub}@cognito.local"
+        )
         user = User(
             cognito_sub=cognito_sub,
-            email=claims.get("email", ""),
-            full_name=claims.get("name", claims.get("email", "Unknown")),
+            email=str(resolved_email).lower(),
+            full_name=claims.get("name") or str(resolved_email),
+            status=UserStatus.ACTIVE,
         )
         db.add(user)
+        await db.flush()
+
+        # Ensure first-time Cognito users are attached to an active organization
+        from app.auth.models import OrganizationStatus
+        from uuid import uuid4
+
+        existing_m = (
+            await db.execute(select(Membership).where(Membership.user_id == user.id))
+        ).first()
+        if not existing_m:
+            orgs = (
+                await db.execute(
+                    select(Organization).where(Organization.status == OrganizationStatus.ACTIVE).limit(2)
+                )
+            ).scalars().all()
+            if not orgs:
+                default_org = Organization(
+                    id=uuid4(),
+                    name="Metro Winter Relief Hub",
+                    slug="metro-winter-relief",
+                    status=OrganizationStatus.ACTIVE,
+                )
+                db.add(default_org)
+                await db.flush()
+                orgs = [default_org]
+            for org in orgs:
+                db.add(
+                    Membership(
+                        id=uuid4(),
+                        user_id=user.id,
+                        organization_id=org.id,
+                        role=MembershipRole.MANAGER,
+                        is_active=True,
+                    )
+                )
         await db.commit()
         await db.refresh(user)
 

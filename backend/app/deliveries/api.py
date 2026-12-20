@@ -325,7 +325,7 @@ async def accept_reject_assignment(
         task = await service.volunteer_accept_reject(
             task_id=task_id,
             actor_id=actor_id,
-            volunteer_id=actor_id,  # In production, this would come from auth
+            volunteer_id=actor_id,
             accept=request.accept,
             reason=request.reason,
             idempotency_key=request.idempotency_key or idempotency_key,

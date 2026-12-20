@@ -174,28 +174,28 @@ class OptimizationOrchestrationService:
         except InfeasibleProblemError as e:
             # Handle infeasible problem
             await self._mark_run_failed(
-                run_id, "infeasible", str(e), e.details, time.perf_counter() - start_time
+                run_id, "infeasible", str(e), e.details, time.perf_counter() - orchestration_start
             )
             raise
 
         except SolverTimeoutError as e:
             # Handle timeout
             await self._mark_run_failed(
-                run_id, "timeout", str(e), e.details, time.perf_counter() - start_time
+                run_id, "timeout", str(e), e.details, time.perf_counter() - orchestration_start
             )
             raise
 
         except InvalidContextError as e:
             # Handle invalid context
             await self._mark_run_failed(
-                run_id, "model_invalid", str(e), e.details, time.perf_counter() - start_time
+                run_id, "model_invalid", str(e), e.details, time.perf_counter() - orchestration_start
             )
             raise
 
         except Exception as e:
             # Handle unexpected errors
             await self._mark_run_failed(
-                run_id, "failed", str(e), {"exception_type": type(e).__name__}, time.perf_counter() - start_time
+                run_id, "failed", str(e), {"exception_type": type(e).__name__}, time.perf_counter() - orchestration_start
             )
             raise OptimizationError(f"Optimization failed: {e}") from e
 

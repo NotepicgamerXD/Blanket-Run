@@ -74,11 +74,10 @@ def create_app() -> FastAPI:
     )
 
     # CORS configuration
+    cors_origins = [o.strip() for o in settings.frontend_origin.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.frontend_origin]
-        if isinstance(settings.frontend_origin, str)
-        else settings.frontend_origin.split(","),
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=[

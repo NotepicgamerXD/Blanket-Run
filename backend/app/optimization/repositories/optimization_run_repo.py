@@ -18,6 +18,7 @@ from app.optimization.persistence.models import (
     OptimizationRunStatus,
     OptimizationSnapshot,
     ProposedAllocation,
+    ProposedAllocationStatus,
 )
 
 
@@ -328,7 +329,7 @@ class ProposedAllocationRepositoryImpl(ProposedAllocationRepository):
                 explanation=alloc.get("notes"),
                 eligibility_evidence=alloc.get("eligibility_reasons"),
                 objective_contribution=alloc.get("objective_contributions"),
-                status="proposed",
+                status=ProposedAllocationStatus.PROPOSED,
             )
 
             self.session.add(proposal)
